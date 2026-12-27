@@ -849,3 +849,21 @@ fn long_mac_addresses_are_reported_without_truncation() {
             .any(|w| w.path() == "tun.exclude-mac-address" && w.message().contains("ignored"))
     );
 }
+
+#[test]
+fn a_transparent_port_kept_on_loopback_is_noted_until_the_lan_is_allowed() {
+    let noted = |text: &str, platform| -> Vec<String> {
+        let mut found = loaded(text, platform).warnings();
+        found.retain(|warning| warning.code() == "loopback_port");
+        assert!(found.iter().all(|warning| warning.level() == Level::Info));
+        found
+            .iter()
+            .map(|warning| warning.path().to_owned())
+            .collect()
+    };
+    let ports = "redir-port: 7001\ntproxy-port: 7002\nmixed-port: 7003\n";
+    assert_eq!(noted(ports, Linux), ["redir-port", "tproxy-port"]);
+    assert!(noted(&format!("{ports}allow-lan: true\n"), Linux).is_empty());
+    assert!(noted("mixed-port: 7003\n", Linux).is_empty());
+    assert!(noted(ports, Android).is_empty());
+}

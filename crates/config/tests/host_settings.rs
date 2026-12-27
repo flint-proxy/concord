@@ -5,6 +5,7 @@ use concord_config::listener::ListenerKind;
 use concord_config::{Capabilities, Level, LoadOptions, Platform, Profile, load_str};
 
 const EVERY_SETTING: &str = "\
+allow-lan: true
 interface-name: en7
 routing-mark: 1
 redir-port: 7001

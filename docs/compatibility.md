@@ -54,6 +54,11 @@ only the log, at the `info` level, and an app that lists warnings shows none for
 Setting a top-level `port`, `mixed-port`, `socks-port`, `redir-port` or `tproxy-port` to 0 turns off that listener.
 In a listener address or port range that supports automatic port selection, 0 asks the system to choose a port.
 
+With `allow-lan: false`, `redir-port` and `tproxy-port` listen on `127.0.0.1` only, as in mihomo. Traffic a router
+forwards from its LAN does not reach them there, so on Linux a profile that sets either port gets a `loopback_port`
+entry at `info`; set `allow-lan: true` to serve the LAN. If the kernel refuses the IPv6 options of a dual-stack transparent UDP
+port, the port serves IPv4 and logs a warning; mihomo leaves that UDP port closed.
+
 On Android, Concord skips privileged ports 1 through 1023 in the profile.
 This applies to `dns.listen`, `port`, `socks-port`, `mixed-port`, `redir-port`, `tproxy-port`, `listeners`, `ss-config`,
 `vmess-config`, `tuic-server` and tunnels. A skipped port gets a `privileged_port` entry and does not count as a service

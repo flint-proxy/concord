@@ -643,7 +643,27 @@ pub fn load_raw(mut raw: RawConfig, options: &LoadOptions) -> Result<Profile> {
         platform,
         report,
     });
-    Ok(host_settings::empty_in(profile))
+    Ok(host_settings::empty_in(note_loopback_ports(profile)))
+}
+
+/// mihomo's `genAddr` keeps these ports on loopback too, where redirected LAN traffic never arrives.
+fn note_loopback_ports(mut profile: Profile) -> Profile {
+    let listen = &profile.general.listen;
+    if profile.platform != Platform::Linux || listen.allow_lan {
+        return profile;
+    }
+    for (key, port) in [
+        ("redir-port", listen.redir_port),
+        ("tproxy-port", listen.tproxy_port),
+    ] {
+        if port != 0 {
+            let text = "listens on 127.0.0.1 while allow-lan is false: \
+                        traffic forwarded from the LAN needs allow-lan: true";
+            let notice = Notice::new(Kind::Info("loopback_port"), key, text).key(key);
+            profile.report.add(notice);
+        }
+    }
+    profile
 }
 
 fn flag(map: &Map, key: &str) -> bool {
