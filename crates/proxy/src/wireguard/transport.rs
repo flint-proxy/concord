@@ -644,7 +644,18 @@ mod tests {
         let (mut recv, broken) = receiver(Carrier::Sockets(vec![ours]), 1408);
         theirs.send_to(&[4; 8000], to).await.unwrap();
         theirs.send_to(&[4, 0, 0, 0, 9], to).await.unwrap();
-        while received(&mut recv).await.0[..] != [4, 0, 0, 0, 9] {}
+        let (mut batch, mut pool) = (RecvBatch::default(), PacketBufPool::new(2));
+        let mut packets = Vec::new();
+        while packets
+            .last()
+            .is_none_or(|(p, _): &(Packet, _)| p[..] != [4, 0, 0, 0, 9])
+        {
+            let receiving = recv.recv_many_from(&mut batch, &mut pool, &mut packets);
+            tokio::time::timeout(std::time::Duration::from_secs(10), receiving)
+                .await
+                .unwrap()
+                .unwrap();
+        }
         assert!(!broken.tripped());
     }
 
