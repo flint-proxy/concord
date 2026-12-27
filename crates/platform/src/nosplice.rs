@@ -11,6 +11,8 @@ impl SplicePipe {
         Err(io::Error::from(io::ErrorKind::Unsupported))
     }
 
+    pub fn trim_pool() {}
+
     pub fn queued(&self) -> usize {
         match self.0 {}
     }

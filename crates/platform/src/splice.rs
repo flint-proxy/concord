@@ -7,6 +7,10 @@ use std::sync::{Mutex, OnceLock};
 use concord_common::sync::lock;
 
 const PIPE_SIZE: libc::c_int = 1024 * 1024;
+/// A stalled receiver leaves its pipe full, and that kernel memory is outside every limit Concord watches.
+const SMALL_HOST_PIPE_SIZE: libc::c_int = 128 * 1024;
+const SMALL_HOST_MEMORY: u64 = 512 * 1024 * 1024;
+const SMALL_HOST_POOL: usize = 16;
 /// Past `fs.pipe-user-pages-soft` new pipes get two pages and cannot grow, so a splice would move less than a copy.
 const MIN_PIPE: libc::c_int = 32 * 1024;
 const CHUNK: usize = 1024 * 1024;
@@ -34,27 +38,52 @@ impl Drop for Pipe {
     }
 }
 
-/// How many full-size pipes the kernel's per-user quota allows; past it a new pipe gets two
-/// pages and `SplicePipe::new` refuses it, so an idle pipe beyond it only holds quota.
-fn full_size_pipes() -> usize {
-    static FULL: OnceLock<usize> = OnceLock::new();
-    *FULL.get_or_init(|| {
-        let quota = std::fs::read_to_string("/proc/sys/fs/pipe-user-pages-soft")
-            .ok()
-            .and_then(|text| text.trim().parse().ok())
-            .unwrap_or(DEFAULT_PIPE_USER_PAGES_SOFT);
-        // SAFETY: sysconf only reads a configuration value.
-        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-        let pages = match (usize::try_from(PIPE_SIZE), usize::try_from(page)) {
-            (Ok(size), Ok(page)) if page > 0 => size.div_ceil(page),
-            _ => return usize::MAX,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Limits {
+    pipe: libc::c_int,
+    pooled: usize,
+    /// How many full-size pipes the kernel's per-user quota allows; past it a new pipe gets two
+    /// pages and `SplicePipe::new` refuses it, so an idle pipe beyond it only holds quota.
+    live: usize,
+}
+
+impl Limits {
+    fn of(memory: Option<u64>, page: usize, quota: usize) -> Limits {
+        let (pipe, pooled) = if memory.is_some_and(|bytes| bytes <= SMALL_HOST_MEMORY) {
+            (SMALL_HOST_PIPE_SIZE, SMALL_HOST_POOL)
+        } else {
+            (PIPE_SIZE, usize::MAX)
         };
-        if quota == 0 {
+        let pages = usize::try_from(pipe).unwrap_or(0).div_ceil(page.max(1));
+        let live = if quota == 0 {
             usize::MAX
         } else {
-            quota / pages
-        }
-    })
+            quota / pages.max(1)
+        };
+        Limits { pipe, pooled, live }
+    }
+
+    fn get() -> Limits {
+        static LIMITS: OnceLock<Limits> = OnceLock::new();
+        *LIMITS.get_or_init(|| {
+            let quota = std::fs::read_to_string("/proc/sys/fs/pipe-user-pages-soft")
+                .ok()
+                .and_then(|text| text.trim().parse().ok())
+                .unwrap_or(DEFAULT_PIPE_USER_PAGES_SOFT);
+            // SAFETY: sysconf only reads configuration values.
+            let (page, pages) = unsafe {
+                (
+                    libc::sysconf(libc::_SC_PAGESIZE),
+                    libc::sysconf(libc::_SC_PHYS_PAGES),
+                )
+            };
+            let page = usize::try_from(page).unwrap_or(4096);
+            let memory = u64::try_from(pages)
+                .ok()
+                .map(|pages| pages.saturating_mul(page as u64));
+            Limits::of(memory, page, quota)
+        })
+    }
 }
 
 /// Moves bytes between two sockets through a kernel pipe, without a user-space copy.
@@ -82,13 +111,18 @@ impl SplicePipe {
         let (read, write) = std::io::pipe()?;
         // SAFETY: plain fcntl on a descriptor owned above; a refused size leaves the pipe as it was.
         let size = unsafe {
-            libc::fcntl(write.as_raw_fd(), libc::F_SETPIPE_SZ, PIPE_SIZE);
+            libc::fcntl(write.as_raw_fd(), libc::F_SETPIPE_SZ, Limits::get().pipe);
             libc::fcntl(write.as_raw_fd(), libc::F_GETPIPE_SZ)
         };
         if size < MIN_PIPE {
             return Err(io::Error::other("pipe buffer quota exhausted"));
         }
         Ok(SplicePipe::from(Pipe::new(read, write)))
+    }
+
+    pub fn trim_pool() {
+        let idle = std::mem::take(&mut *lock(&POOL));
+        drop(idle);
     }
 
     fn from(pipe: Pipe) -> Self {
@@ -131,8 +165,13 @@ fn pooled() -> Option<Pipe> {
 }
 
 fn recycle(pipe: Pipe) {
-    if LIVE.load(Ordering::Relaxed) <= full_size_pipes() {
-        lock(&POOL).push(pipe);
+    let limits = Limits::get();
+    if LIVE.load(Ordering::Relaxed) > limits.live {
+        return;
+    }
+    let mut pool = lock(&POOL);
+    if pool.len() < limits.pooled {
+        pool.push(pipe);
     }
 }
 
@@ -226,5 +265,30 @@ mod tests {
         drop(reused);
 
         assert_ne!(inode(&SplicePipe::new().unwrap()), empty);
+    }
+
+    #[test]
+    fn a_trimmed_pool_holds_no_pipes() {
+        let _pool = lock(&POOL_TESTS);
+        drop(SplicePipe::new().unwrap());
+        assert!(!lock(&POOL).is_empty());
+        SplicePipe::trim_pool();
+        assert!(lock(&POOL).is_empty());
+        assert_eq!(LIVE.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn a_host_with_little_memory_gets_small_pipes_and_a_short_pool() {
+        const MIB: u64 = 1024 * 1024;
+        let quota = DEFAULT_PIPE_USER_PAGES_SOFT;
+        let small = Limits::of(Some(256 * MIB), 4096, quota);
+        assert_eq!((small.pipe, small.pooled), (SMALL_HOST_PIPE_SIZE, 16));
+        assert_eq!(small.live, 512);
+        for memory in [Some(1024 * MIB), None] {
+            let full = Limits::of(memory, 4096, quota);
+            assert_eq!((full.pipe, full.pooled), (PIPE_SIZE, usize::MAX));
+            assert_eq!(full.live, 64);
+        }
+        assert_eq!(Limits::of(None, 4096, 0).live, usize::MAX);
     }
 }

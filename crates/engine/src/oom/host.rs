@@ -13,6 +13,7 @@ pub(crate) fn release_shared_pools() {
     PacketBuf::release_shared();
     StreamBuffer::release_shared();
     concord_tun::trim_pools();
+    concord_platform::SplicePipe::trim_pool();
 }
 
 pub(super) struct EngineWatchdogHost {
