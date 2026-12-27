@@ -114,6 +114,26 @@ pub(crate) fn bind_udp(
     finish_udp(socket, tcp_local, transparent)
 }
 
+/// A dual-stack socket the kernel cannot prepare for IPv6 is bound as IPv4 alone.
+pub(crate) fn bind_transparent_udp(
+    tcp_local: SocketAddr,
+    transparent: &dyn Transparent,
+    mark: u32,
+) -> io::Result<UdpSocket> {
+    let host = if tcp_local.is_ipv6() && tcp_local.ip().is_unspecified() {
+        BindHost::Wildcard
+    } else {
+        BindHost::Ip(tcp_local.ip())
+    };
+    first_bound(host, tcp_local.port(), |addr| {
+        let bound = bind_udp(addr, Some(transparent), mark);
+        if let (BindHost::Wildcard, true, Err(err)) = (host, addr.is_ipv6(), &bound) {
+            tracing::warn!("transparent UDP on {addr} is unavailable, IPv6 is not served: {err}");
+        }
+        bound
+    })
+}
+
 fn finish_udp(
     socket: Socket,
     tcp_local: SocketAddr,

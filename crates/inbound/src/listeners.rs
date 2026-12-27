@@ -15,7 +15,9 @@ use tokio::task::{JoinError, JoinHandle};
 use tokio::time::timeout;
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use crate::bind::{BindHost, BindKey, bind_tcp, bind_udp, bind_udp_alone, resolve_host};
+use crate::bind::{
+    BindHost, BindKey, bind_tcp, bind_transparent_udp, bind_udp, bind_udp_alone, resolve_host,
+};
 use crate::ctx::{
     Auth, Client, Credentials, HANDSHAKE_TIMEOUT, ListenCtx, Live, Peer, Slot, Snapshot, TlsDialer,
 };
@@ -428,7 +430,7 @@ impl ListenerRuntime {
         };
         let local = bound_addr(tcp_local, udp.as_ref())?;
         let transparent_udp = (sockets.udp == Udp::Transparent)
-            .then(|| bind_udp(local, Some(self.transparent.as_ref()), bind.mark))
+            .then(|| bind_transparent_udp(local, self.transparent.as_ref(), bind.mark))
             .and_then(|bound| {
                 // The port serves TCP whatever its UDP does, as mihomo's `redir-port` and
                 // `tproxy-port` (`listener/listener.go:238-241,435-438`).

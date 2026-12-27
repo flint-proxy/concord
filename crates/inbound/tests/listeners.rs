@@ -672,3 +672,52 @@ async fn a_client_that_stalls_before_its_request_is_closed() {
         .await
         .expect("a listener task outlived its stop");
 }
+
+/// A kernel without the IPv6 half of `TPROXY` for UDP.
+struct Ipv4UdpOnly(Arc<Interposed>);
+
+impl Transparent for Ipv4UdpOnly {
+    fn original_dst(&self, conn: &TcpStream) -> io::Result<SocketAddr> {
+        self.0.original_dst(conn)
+    }
+
+    fn make_transparent(&self, _: &Socket, _: bool) -> io::Result<()> {
+        Ok(())
+    }
+
+    fn prepare_udp(&self, _: &Socket, is_v6: bool) -> io::Result<()> {
+        if is_v6 {
+            return Err(io::ErrorKind::Unsupported.into());
+        }
+        Ok(())
+    }
+
+    fn recv_udp(&self, socket: &UdpSocket, buf: &mut [u8]) -> io::Result<TproxyDatagram> {
+        self.0.recv_udp(socket, buf)
+    }
+
+    fn reply_socket(&self, from: SocketAddr, to: SocketAddr) -> io::Result<std::net::UdpSocket> {
+        self.0.reply_socket(from, to)
+    }
+}
+
+#[tokio::test]
+async fn transparent_udp_serves_ipv4_when_the_kernel_refuses_its_ipv6_options() {
+    let transparent = Arc::new(Ipv4UdpOnly(Interposed::new("203.0.113.9:5353")));
+    let listeners = listeners_on(transparent);
+    let echo = TproxyEcho::new();
+    let spec = ListenSpec {
+        tproxy_port: Some(0),
+        allow_lan: true,
+        ..Default::default()
+    };
+    let tasks = Tasks::current(Default::default(), Default::default());
+    assert!(listeners.reconcile(&spec, echo, tasks).await.is_empty());
+    let port = listeners.bound().await[0].addr.port();
+    let client = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    client.send_to(b"query", ("127.0.0.1", port)).await.unwrap();
+    let mut buf = [0u8; 16];
+    let answered = tokio::time::timeout(Duration::from_secs(10), client.recv_from(&mut buf)).await;
+    let (len, _) = answered.expect("IPv4 UDP is served").unwrap();
+    assert_eq!(&buf[..len], b"query");
+}
