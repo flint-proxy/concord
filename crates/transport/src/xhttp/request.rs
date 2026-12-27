@@ -3,13 +3,10 @@ use std::io;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use concord_common::xhttp::{DataPlacement, IdPlacement, PaddingPlacement};
 
 use super::browser::Browser;
-use super::config::{
-    Draw, PLACEMENT_AUTO, PLACEMENT_BODY, PLACEMENT_COOKIE, PLACEMENT_HEADER, PLACEMENT_PATH,
-    PLACEMENT_QUERY, PLACEMENT_QUERY_IN_HEADER, Settings, XhttpOptions, normalized_path,
-    split_path_query,
-};
+use super::config::{Draw, Settings, XhttpOptions, normalized_path, split_path_query};
 use super::padding;
 use crate::http1::{HeaderMap, escape_path, query_escape};
 
@@ -123,8 +120,8 @@ pub(crate) struct RequestFactory {
 
 impl RequestFactory {
     pub fn new(opts: XhttpOptions, settings: Settings, browser: Browser) -> RequestFactory {
-        let path = normalized_path(&opts, &settings);
-        let (_, query) = split_path_query(&opts.path);
+        let path = normalized_path(&opts);
+        let (_, query) = split_path_query(&opts.side.path);
         let raw_base_query = query.unwrap_or_default().to_string();
         RequestFactory {
             opts,
@@ -141,7 +138,7 @@ impl RequestFactory {
 
     fn base_headers(&self) -> HeaderMap {
         let mut headers = HeaderMap::default();
-        for (key, value) in &self.opts.headers {
+        for (key, value) in &self.opts.side.headers {
             headers.set(key, value);
         }
         self.browser.apply_fetch_defaults(&mut headers);
@@ -150,22 +147,28 @@ impl RequestFactory {
 
     fn apply_padding(&self, req: &mut Built) {
         let length = self.settings.x_padding_bytes.rand();
-        let placement = self.settings.padding_placement.as_str();
-        let key = self.settings.padding_key.as_str();
-        let header = self.settings.padding_header.as_str();
-        let method = self.settings.padding_method.as_str();
+        let (placement, key, header, method) = if self.opts.x_padding_obfs_mode {
+            (
+                self.opts.x_padding_placement,
+                self.settings.x_padding_key.as_str(),
+                self.settings.x_padding_header.as_str(),
+                self.opts.x_padding_method.as_str(),
+            )
+        } else {
+            (PaddingPlacement::QueryInHeader, "x_padding", "Referer", "")
+        };
         let value = padding::generate(method, length);
         match placement {
-            PLACEMENT_HEADER => req.headers.set(header, &value),
-            PLACEMENT_QUERY_IN_HEADER => {
+            PaddingPlacement::Header => req.headers.set(header, &value),
+            PaddingPlacement::QueryInHeader => {
                 let raw = format!("https://{}{}", req.host, escape_path(req.path.as_bytes()));
                 req.headers.set(header, &format!("{raw}?{key}={value}"));
             }
-            PLACEMENT_COOKIE if !key.is_empty() && !value.is_empty() => req.add_cookie(key, &value),
-            PLACEMENT_QUERY if !key.is_empty() && !value.is_empty() => {
+            PaddingPlacement::Cookie if !value.is_empty() => req.add_cookie(key, &value),
+            PaddingPlacement::Query if !value.is_empty() => {
                 req.query.insert(key.to_string(), value);
             }
-            _ => {}
+            PaddingPlacement::Cookie | PaddingPlacement::Query => {}
         }
     }
 
@@ -173,22 +176,21 @@ impl RequestFactory {
         for (value, placement, key) in [
             (
                 session,
-                &self.settings.session_placement,
+                self.opts.session_placement,
                 &self.settings.session_key,
             ),
-            (seq, &self.settings.seq_placement, &self.settings.seq_key),
+            (seq, self.opts.seq_placement, &self.settings.seq_key),
         ] {
             if value.is_empty() {
                 continue;
             }
-            match placement.as_str() {
-                PLACEMENT_PATH => req.path = append_to_path(&req.path, value),
-                PLACEMENT_QUERY => {
+            match placement {
+                IdPlacement::Path => req.path = append_to_path(&req.path, value),
+                IdPlacement::Query => {
                     req.query.insert(key.clone(), value.to_string());
                 }
-                PLACEMENT_HEADER => req.headers.set(key, value),
-                PLACEMENT_COOKIE => req.add_cookie(key, value),
-                _ => {}
+                IdPlacement::Header => req.headers.set(key, value),
+                IdPlacement::Cookie => req.add_cookie(key, value),
             }
         }
     }
@@ -204,7 +206,7 @@ impl RequestFactory {
     pub fn stream_request(&self, method: &str, session: &str, streaming_body: bool) -> Built {
         let mut req = Built::new(
             method,
-            &self.opts.host,
+            &self.opts.side.host,
             self.path.clone(),
             self.base_headers(),
         );
@@ -225,27 +227,28 @@ impl RequestFactory {
         seq: u64,
         data: Vec<u8>,
     ) -> io::Result<(Built, Vec<u8>)> {
-        let placement = self.settings.data_placement.as_str();
         let mut req = Built::new(
             &self.settings.method,
-            &self.opts.host,
+            &self.opts.side.host,
             self.path.clone(),
             self.base_headers(),
         );
         self.apply_base_query(&mut req);
         let mut body = Vec::new();
-        if placement == PLACEMENT_BODY || placement == PLACEMENT_AUTO {
-            body = data;
-        } else if placement == PLACEMENT_HEADER {
-            let encoded = URL_SAFE_NO_PAD.encode(data);
-            for (idx, chunk) in self.chunks(&encoded).into_iter().enumerate() {
-                req.headers
-                    .set(&format!("{}-{idx}", self.settings.data_key), &chunk);
+        match self.opts.uplink_data_placement {
+            DataPlacement::Body | DataPlacement::Auto => body = data,
+            DataPlacement::Header => {
+                let encoded = URL_SAFE_NO_PAD.encode(data);
+                for (idx, chunk) in self.chunks(&encoded).into_iter().enumerate() {
+                    req.headers
+                        .set(&format!("{}-{idx}", self.settings.data_key), &chunk);
+                }
             }
-        } else if placement == PLACEMENT_COOKIE {
-            let encoded = URL_SAFE_NO_PAD.encode(data);
-            for (idx, chunk) in self.chunks(&encoded).into_iter().enumerate() {
-                req.add_cookie(&format!("{}_{idx}", self.settings.data_key), &chunk);
+            DataPlacement::Cookie => {
+                let encoded = URL_SAFE_NO_PAD.encode(data);
+                for (idx, chunk) in self.chunks(&encoded).into_iter().enumerate() {
+                    req.add_cookie(&format!("{}_{idx}", self.settings.data_key), &chunk);
+                }
             }
         }
         self.apply_padding(&mut req);
@@ -275,6 +278,7 @@ impl RequestFactory {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::xhttp::config::XhttpSide;
 
     fn factory(opts: XhttpOptions) -> RequestFactory {
         let settings = Settings::resolve(&opts).unwrap();
@@ -283,8 +287,11 @@ mod tests {
 
     fn base() -> XhttpOptions {
         XhttpOptions {
-            host: "cdn.example.com".into(),
-            path: "/xh".into(),
+            side: XhttpSide {
+                host: "cdn.example.com".into(),
+                path: "/xh".into(),
+                ..XhttpSide::default()
+            },
             ..XhttpOptions::default()
         }
     }
@@ -326,9 +333,9 @@ mod tests {
 
     #[test]
     fn packet_up_keeps_the_upload_buffer_and_its_exact_bytes() {
-        for placement in [PLACEMENT_BODY, PLACEMENT_AUTO] {
+        for placement in [DataPlacement::Body, DataPlacement::Auto] {
             let mut opts = base();
-            opts.uplink_data_placement = placement.into();
+            opts.uplink_data_placement = placement;
             opts.x_padding_bytes = "5".into();
             let factory = factory(opts);
             for len in [0, 1, 65536] {
@@ -361,12 +368,11 @@ mod tests {
     fn obfs_padding_and_other_placements() {
         let mut opts = base();
         opts.x_padding_obfs_mode = true;
-        opts.x_padding_placement = "query".into();
+        opts.x_padding_placement = PaddingPlacement::Query;
         opts.x_padding_key = "pad".into();
         opts.x_padding_bytes = "5".into();
-        opts.session_placement = "header".into();
-        opts.seq_placement = "cookie".into();
-        opts.path = "/xh".into();
+        opts.session_placement = IdPlacement::Header;
+        opts.seq_placement = IdPlacement::Cookie;
         let f = factory(opts);
         let (req, _) = f.packet_request("sess", 3, b"x".to_vec()).unwrap();
         assert_eq!(req.path_and_query(), "/xh?pad=XXXXX");
@@ -378,7 +384,7 @@ mod tests {
     #[test]
     fn header_and_cookie_data_placements_chunk_base64() {
         let mut opts = base();
-        opts.uplink_data_placement = "header".into();
+        opts.uplink_data_placement = DataPlacement::Header;
         opts.uplink_data_key = "X-Data".into();
         opts.uplink_chunk_size = "64".into();
         let f = factory(opts);
@@ -395,7 +401,7 @@ mod tests {
         assert_eq!(req.headers.get("X-Data-0").unwrap().len(), 64);
 
         let mut opts = base();
-        opts.uplink_data_placement = "cookie".into();
+        opts.uplink_data_placement = DataPlacement::Cookie;
         opts.uplink_data_key = "d".into();
         opts.uplink_chunk_size = "64".into();
         let (req, body) = factory(opts).packet_request("s", 0, data).unwrap();
@@ -408,7 +414,7 @@ mod tests {
     #[test]
     fn custom_path_escapes_like_go() {
         let mut opts = base();
-        opts.path = "/a b".into();
+        opts.side.path = "/a b".into();
         let f = factory(opts);
         let req = f.stream_request("POST", "", true);
         assert_eq!(req.path_and_query(), "/a%20b/");
@@ -417,7 +423,7 @@ mod tests {
     #[test]
     fn preserves_base_query_verbatim_without_double_escaping() {
         let mut opts = base();
-        opts.path = "/x?token=a%2Fb&tag=one&tag=two".into();
+        opts.side.path = "/x?token=a%2Fb&tag=one&tag=two".into();
         let f = factory(opts);
         let req = f.stream_request("POST", "", true);
         assert_eq!(req.path_and_query(), "/x/?token=a%2Fb&tag=one&tag=two");
