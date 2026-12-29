@@ -25,7 +25,7 @@ use tokio_util::sync::CancellationToken;
 use crate::check::{self, Check};
 use crate::error::{GroupError, ProviderError};
 use crate::first_write::FirstWrite;
-use crate::group::{Group, Pick, Policy, Touch};
+use crate::group::{Group, Pick, Touch};
 use crate::node::{Ghost, Item, Leaf, Node};
 use crate::provider::{self, ProviderNodes, ProxyProvider};
 use crate::shared::Shared;
@@ -599,28 +599,9 @@ impl Outbounds {
     }
 
     /// Counts a failed dial against the groups it went through, which test
-    /// their members after enough failures. A fallback or load balancer only
-    /// counts TCP, as mihomo's `ListenPacketContext` of those never reports.
-    pub fn note_dial_failed(
-        &self,
-        chain: &[Arc<str>],
-        leaf_kind: OutboundKind,
-        network: Network,
-        err: &io::Error,
-    ) {
-        for (position, name) in chain.iter().enumerate().skip(1) {
-            let Some(Entry::Group(group)) = self.table.get(name) else {
-                continue;
-            };
-            let counts = match group.policy() {
-                Policy::UrlTest { .. } | Policy::Smart { .. } => true,
-                Policy::Fallback | Policy::LoadBalance(_) => network == Network::Tcp,
-                _ => false,
-            };
-            if !counts {
-                continue;
-            }
-            let child = (position == 1).then_some(leaf_kind);
+    /// their members after enough failures.
+    pub fn note_dial_failed(&self, chain: &[Arc<str>], leaf_kind: OutboundKind, err: &io::Error) {
+        for (group, child) in self.counting_groups(chain, leaf_kind) {
             if group.dial_failed(child, err)
                 && let Some(outbounds) = self.me.upgrade()
             {
@@ -633,6 +614,23 @@ impl Outbounds {
         }
     }
 
+    fn counting_groups<'a>(
+        &'a self,
+        chain: &'a [Arc<str>],
+        leaf_kind: OutboundKind,
+    ) -> impl Iterator<Item = (&'a Arc<Group>, Option<OutboundKind>)> {
+        chain
+            .iter()
+            .enumerate()
+            .skip(1)
+            .filter_map(move |(position, name)| match self.table.get(name) {
+                Some(Entry::Group(group)) if group.policy().counts_failures() => {
+                    Some((group, (position == 1).then_some(leaf_kind)))
+                }
+                _ => None,
+            })
+    }
+
     /// Counts a dialed stream's first write for the groups it went through,
     /// once, when the stream still holds its protocol header back: a success
     /// clears their failure count, a failure counts like a failed dial.
@@ -642,19 +640,13 @@ impl Outbounds {
         leaf_kind: OutboundKind,
         stream: BoxStream,
     ) -> BoxStream {
-        let counted = chain.iter().skip(1).any(|name| {
-            matches!(
-                self.table.get(name),
-                Some(Entry::Group(group)) if matches!(
-                    group.policy(),
-                    Policy::UrlTest { .. }
-                        | Policy::Smart { .. }
-                        | Policy::Fallback
-                        | Policy::LoadBalance(_)
-                )
-            )
-        });
-        if !counted || !stream.needs_handshake() {
+        if !stream.needs_handshake() {
+            for (group, child) in self.counting_groups(chain, leaf_kind) {
+                group.dial_connected(child);
+            }
+            return stream;
+        }
+        if self.counting_groups(chain, leaf_kind).next().is_none() {
             return stream;
         }
         let me = self.me.clone();
@@ -667,7 +659,7 @@ impl Outbounds {
                 };
                 match result {
                     Ok(()) => outbounds.note_dial_succeeded(&chain),
-                    Err(err) => outbounds.note_dial_failed(&chain, leaf_kind, Network::Tcp, err),
+                    Err(err) => outbounds.note_dial_failed(&chain, leaf_kind, err),
                 }
             }),
         ))
@@ -726,7 +718,7 @@ impl NodeDialer for Outbounds {
             Ok(stream) => Ok(self.watch_first_write(&chain, kind, stream)),
             Err(err) => {
                 self.report_if_loop(&err);
-                self.note_dial_failed(&chain, kind, Network::Tcp, &err);
+                self.note_dial_failed(&chain, kind, &err);
                 Err(err)
             }
         }
@@ -746,7 +738,7 @@ impl NodeDialer for Outbounds {
         let result = leaf.associate(cx, hint).await;
         if let Err(err) = &result {
             self.report_if_loop(err);
-            self.note_dial_failed(&chain, leaf.info().kind, Network::Udp, err);
+            self.note_dial_failed(&chain, leaf.info().kind, err);
         }
         result
     }

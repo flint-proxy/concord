@@ -109,11 +109,11 @@ proxy-groups:
     let chain: Vec<Arc<str>> = vec![Arc::from("a"), Arc::from("f")];
     let err = io::Error::new(io::ErrorKind::TimedOut, "i/o timeout");
     rig.out
-        .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &err);
+        .note_dial_failed(&chain, OutboundKind::Shadowsocks, &err);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(connects(&rig, "a"), 0);
     rig.out
-        .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &err);
+        .note_dial_failed(&chain, OutboundKind::Shadowsocks, &err);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!((connects(&rig, "a"), connects(&rig, "b")), (1, 1));
 }
@@ -130,10 +130,10 @@ proxy-groups:
     let chain: Vec<Arc<str>> = vec![Arc::from("a"), Arc::from("f")];
     let timeout = io::Error::new(io::ErrorKind::TimedOut, "i/o timeout");
     rig.out
-        .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &timeout);
+        .note_dial_failed(&chain, OutboundKind::Shadowsocks, &timeout);
     rig.out.note_dial_succeeded(&chain);
     rig.out
-        .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &timeout);
+        .note_dial_failed(&chain, OutboundKind::Shadowsocks, &timeout);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(connects(&rig, "a"), 0);
     let refused = refused_by_the_system();
@@ -143,11 +143,11 @@ proxy-groups:
         "{refused}"
     );
     rig.out
-        .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &refused);
+        .note_dial_failed(&chain, OutboundKind::Shadowsocks, &refused);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(connects(&rig, "a"), 1);
     rig.out
-        .note_dial_failed(&chain, OutboundKind::Direct, Network::Tcp, &refused);
+        .note_dial_failed(&chain, OutboundKind::Direct, &refused);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(connects(&rig, "a"), 1);
 }
@@ -169,7 +169,7 @@ proxy-groups:
         for err in [barred(), wrapped()] {
             for _ in 0..3 {
                 rig.out
-                    .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &err);
+                    .note_dial_failed(&chain, OutboundKind::Shadowsocks, &err);
             }
         }
     }
@@ -195,17 +195,17 @@ proxy-groups:
         io::Error::from(io::ErrorKind::OutOfMemory),
     ] {
         rig.out
-            .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &err);
+            .note_dial_failed(&chain, OutboundKind::Shadowsocks, &err);
         rig.out
-            .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &err);
+            .note_dial_failed(&chain, OutboundKind::Shadowsocks, &err);
     }
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(connects(&rig, "a"), 0);
     let timeout = io::Error::other(io::Error::new(io::ErrorKind::TimedOut, "i/o timeout"));
     rig.out
-        .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &timeout);
+        .note_dial_failed(&chain, OutboundKind::Shadowsocks, &timeout);
     rig.out
-        .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &timeout);
+        .note_dial_failed(&chain, OutboundKind::Shadowsocks, &timeout);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!((connects(&rig, "a"), connects(&rig, "b")), (1, 1));
 }
@@ -253,13 +253,17 @@ impl concord_common::Stream for Pending {
 }
 
 fn counting_rig(kind: &str) -> Rig {
+    counting_rig_with(kind, 2)
+}
+
+fn counting_rig_with(kind: &str, max_failed: u32) -> Rig {
     Rig::new(&format!(
         "proxies:
   - {{name: a, type: direct}}
   - {{name: b, type: direct}}
 proxy-groups:
   - {{name: inner, type: select, proxies: [a]}}
-  - {{name: f, type: {kind}, proxies: [a, b], url: '{TEST_URL}', max-failed-times: 2}}
+  - {{name: f, type: {kind}, proxies: [a, b], url: '{TEST_URL}', max-failed-times: {max_failed}}}
   - {{name: outer, type: fallback, proxies: [inner], url: '{TEST_URL}', max-failed-times: 1}}
 "
     ))
@@ -270,18 +274,31 @@ fn chain(names: &[&str]) -> Vec<Arc<str>> {
 }
 
 #[tokio::test(start_paused = true)]
-async fn udp_failures_count_for_url_test_but_not_for_fallback_or_load_balance() {
+async fn failures_count_for_every_group_that_tests_its_members() {
     let err = io::Error::new(io::ErrorKind::TimedOut, "i/o timeout");
-    for (kind, tests) in [("url-test", 1), ("fallback", 0), ("load-balance", 0)] {
+    for kind in ["url-test", "fallback", "load-balance"] {
         let rig = counting_rig(kind);
         let chain = chain(&["a", "f"]);
         for _ in 0..2 {
             rig.out
-                .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Udp, &err);
+                .note_dial_failed(&chain, OutboundKind::Shadowsocks, &err);
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
-        assert_eq!(connects(&rig, "a"), tests, "{kind}");
+        assert_eq!(connects(&rig, "a"), 1, "{kind}");
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_association_counts_for_a_fallback() {
+    let rig = counting_rig("fallback");
+    let env = rig.out.env();
+    let cx = DialCx::new(&env, Initiator::Other, None);
+    let hint = Address::new("example.com", 53);
+    for _ in 0..2 {
+        assert!(rig.out.associate_via("f", &cx, &hint).await.is_err());
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(connects(&rig, "a"), 1);
 }
 
 #[tokio::test(start_paused = true)]
@@ -289,22 +306,14 @@ async fn only_the_direct_child_decides_the_exemption() {
     let rig = counting_rig("fallback");
     let err = io::Error::new(io::ErrorKind::TimedOut, "i/o timeout");
     for _ in 0..3 {
-        rig.out.note_dial_failed(
-            &chain(&["a", "f"]),
-            OutboundKind::Direct,
-            Network::Tcp,
-            &err,
-        );
+        rig.out
+            .note_dial_failed(&chain(&["a", "f"]), OutboundKind::Direct, &err);
     }
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(connects(&rig, "a"), 0);
     for _ in 0..2 {
-        rig.out.note_dial_failed(
-            &chain(&["a", "inner", "outer"]),
-            OutboundKind::Direct,
-            Network::Tcp,
-            &err,
-        );
+        rig.out
+            .note_dial_failed(&chain(&["a", "inner", "outer"]), OutboundKind::Direct, &err);
     }
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(connects(&rig, "a"), 1);
@@ -317,23 +326,23 @@ async fn a_plain_connect_does_not_reset_the_count_but_a_first_write_does() {
     let err = io::Error::new(io::ErrorKind::TimedOut, "i/o timeout");
     let kind = OutboundKind::Shadowsocks;
 
-    rig.out.note_dial_failed(&chain, kind, Network::Tcp, &err);
+    rig.out.note_dial_failed(&chain, kind, &err);
     let (plain, _far) = tokio::io::duplex(64);
     let mut plain = rig.out.watch_first_write(&chain, kind, Box::new(plain));
     plain.write_all(b"x").await.unwrap();
-    rig.out.note_dial_failed(&chain, kind, Network::Tcp, &err);
+    rig.out.note_dial_failed(&chain, kind, &err);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(connects(&rig, "a"), 1);
 
     let rig = counting_rig("fallback");
-    rig.out.note_dial_failed(&chain, kind, Network::Tcp, &err);
+    rig.out.note_dial_failed(&chain, kind, &err);
     let (near, _far) = tokio::io::duplex(64);
     let mut lazy = rig
         .out
         .watch_first_write(&chain, kind, Box::new(Pending(near)));
     tokio::time::sleep(Duration::from_secs(1)).await;
     lazy.write_all(b"x").await.unwrap();
-    rig.out.note_dial_failed(&chain, kind, Network::Tcp, &err);
+    rig.out.note_dial_failed(&chain, kind, &err);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(connects(&rig, "a"), 0);
 }
@@ -372,12 +381,8 @@ proxy-groups:
     rig.book.get("a").set_delay(5000);
     rig.book.get("n1").set_delay(5000);
     let refused = refused_by_the_system();
-    rig.out.note_dial_failed(
-        &chain(&["a", "f"]),
-        OutboundKind::Shadowsocks,
-        Network::Tcp,
-        &refused,
-    );
+    rig.out
+        .note_dial_failed(&chain(&["a", "f"]), OutboundKind::Shadowsocks, &refused);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!((connects(&rig, "a"), connects(&rig, "n1")), (1, 1));
 }
@@ -418,4 +423,198 @@ proxy-groups:
     assert_eq!((links("a"), links("b")), (0, 0));
     rig.out.link_changed();
     assert_eq!((links("a"), links("b")), (1, 1));
+}
+
+/// How long after the first failure each of `gaps` reports one, and when the group tested `a`.
+async fn first_check_after(gaps: &[u64], options: &str) -> Option<Duration> {
+    let rig = Rig::new(&format!(
+        "proxies:
+  - {{name: a, type: direct}}
+  - {{name: b, type: direct}}
+proxy-groups:
+  - {{name: f, type: fallback, proxies: [a, b], url: '{TEST_URL}'{options}}}
+"
+    ));
+    let chain: Vec<Arc<str>> = vec![Arc::from("a"), Arc::from("f")];
+    let err = io::Error::new(io::ErrorKind::TimedOut, "timed out");
+    let mut waited = Duration::ZERO;
+    for gap in gaps {
+        let gap = Duration::from_millis(*gap);
+        tokio::time::sleep(gap).await;
+        waited += gap;
+        rig.out.note_dial_failed(&chain, OutboundKind::Vless, &err);
+        tokio::time::sleep(Duration::from_millis(1)).await;
+        if connects(&rig, "a") > 0 {
+            return Some(waited);
+        }
+    }
+    None
+}
+
+/// A dead node fails a dial only after the dial timeout, so a device with little traffic never
+/// gathers `max-failed-times` failures within the shorter test window.
+#[tokio::test(start_paused = true)]
+async fn slow_failures_without_a_success_make_the_group_test_its_members() {
+    let seen = [
+        0, 7_034, 2_198, 5_016, 1_799, 4_253, 5_010, 3_750, 1_258, 19_758, 41_329, 5_007,
+    ];
+    let checked = first_check_after(&seen, ", timeout: 3000").await;
+    assert_eq!(checked, Some(Duration::from_millis(7_034)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn failures_far_apart_are_not_one_run() {
+    assert_eq!(
+        first_check_after(&[0, 60_000, 60_000, 60_000], "").await,
+        None
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_failure_after_an_expired_window_counts() {
+    let checked = first_check_after(&[0, 60_000, 100], ", max-failed-times: 2").await;
+    assert_eq!(checked, Some(Duration::from_millis(60_100)));
+}
+
+/// The outer fallback leaves the inner group once its nodes are dead.
+#[tokio::test(start_paused = true)]
+async fn slow_failures_move_a_nested_group_to_its_spare() {
+    let rig = Rig::new(&format!(
+        "proxies:
+  - {{name: a, type: direct}}
+  - {{name: b, type: direct}}
+  - {{name: spare, type: direct}}
+proxy-groups:
+  - {{name: inner, type: url-test, proxies: [a, b], url: '{TEST_URL}', interval: 300, lazy: true}}
+  - {{name: outer, type: fallback, proxies: [inner, spare], url: '{TEST_URL}', interval: 300, timeout: 3000, lazy: true}}
+"
+    ));
+    let leaf = |rig: &Rig| match rig.resolve("outer") {
+        Resolved::Route(Route { leaf, .. }) => leaf.info().name.to_string(),
+        _ => panic!("outer does not resolve to a route"),
+    };
+    assert_eq!(leaf(&rig), "a");
+    for name in ["a", "b"] {
+        rig.book.get(name).fail.store(true, Ordering::SeqCst);
+    }
+    let chain: Vec<Arc<str>> = ["a", "inner", "outer"].map(Arc::from).to_vec();
+    let err = io::Error::new(io::ErrorKind::TimedOut, "timed out");
+    for gap in [0, 61_372, 198, 6_099] {
+        tokio::time::sleep(Duration::from_millis(gap)).await;
+        rig.out.note_dial_failed(&chain, OutboundKind::Vless, &err);
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(leaf(&rig), "spare");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dial_that_went_through_ends_a_run_of_failures() {
+    for lazy in [false, true] {
+        let rig = counting_rig("fallback");
+        let chain = chain(&["a", "f"]);
+        let err = io::Error::new(io::ErrorKind::TimedOut, "timed out");
+        let kind = OutboundKind::Vless;
+        rig.out.note_dial_failed(&chain, kind, &err);
+        let (near, _far) = tokio::io::duplex(64);
+        let near: BoxStream = if lazy {
+            Box::new(Pending(near))
+        } else {
+            Box::new(near)
+        };
+        let mut stream = rig.out.watch_first_write(&chain, kind, near);
+        stream.write_all(b"x").await.unwrap();
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        rig.out.note_dial_failed(&chain, kind, &err);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(connects(&rig, "a"), 0, "lazy: {lazy}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_outage_does_not_make_the_group_test_all_the_time() {
+    let rig = counting_rig_with("fallback", 5);
+    let chain = chain(&["a", "f"]);
+    let err = io::Error::new(io::ErrorKind::TimedOut, "timed out");
+    let mut tests = Vec::new();
+    for _ in 0..12 {
+        rig.out.note_dial_failed(&chain, OutboundKind::Vless, &err);
+        tokio::time::sleep(Duration::from_secs(7)).await;
+        tests.push(connects(&rig, "a"));
+    }
+    assert_eq!(tests, [0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3]);
+
+    let (near, _far) = tokio::io::duplex(64);
+    drop(
+        rig.out
+            .watch_first_write(&chain, OutboundKind::Vless, Box::new(near)),
+    );
+    for _ in 0..2 {
+        rig.out.note_dial_failed(&chain, OutboundKind::Vless, &err);
+        tokio::time::sleep(Duration::from_secs(7)).await;
+    }
+    assert_eq!(
+        connects(&rig, "a"),
+        4,
+        "a new outage is noticed early again"
+    );
+}
+
+/// Dials begun on the dead node before the group left it fail after the test is over.
+#[tokio::test(start_paused = true)]
+async fn late_failures_of_the_old_node_do_not_repeat_the_test() {
+    let rig = counting_rig_with("fallback", 5);
+    let chain = chain(&["a", "f"]);
+    let err = io::Error::new(io::ErrorKind::TimedOut, "timed out");
+    for gap in [0, 7_000, 1_000, 2_000, 1_500] {
+        tokio::time::sleep(Duration::from_millis(gap)).await;
+        rig.out.note_dial_failed(&chain, OutboundKind::Vless, &err);
+    }
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(connects(&rig, "a"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_begins_after_the_success_and_not_with_the_window() {
+    let rig = counting_rig_with("fallback", 5);
+    let chain = chain(&["a", "f"]);
+    let err = io::Error::new(io::ErrorKind::TimedOut, "timed out");
+    let fail = || rig.out.note_dial_failed(&chain, OutboundKind::Vless, &err);
+    fail();
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let (near, _far) = tokio::io::duplex(64);
+    drop(
+        rig.out
+            .watch_first_write(&chain, OutboundKind::Vless, Box::new(near)),
+    );
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    fail();
+    tokio::time::sleep(Duration::from_millis(1_100)).await;
+    fail();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(connects(&rig, "a"), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rejected_dial_does_not_end_a_run() {
+    let rig = counting_rig_with("fallback", 5);
+    let chain = chain(&["a", "f"]);
+    let err = io::Error::new(io::ErrorKind::TimedOut, "timed out");
+    rig.out.note_dial_failed(&chain, OutboundKind::Vless, &err);
+    let (near, _far) = tokio::io::duplex(64);
+    drop(
+        rig.out
+            .watch_first_write(&chain, OutboundKind::Reject, Box::new(near)),
+    );
+    tokio::time::sleep(Duration::from_secs(7)).await;
+    rig.out.note_dial_failed(&chain, OutboundKind::Vless, &err);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(connects(&rig, "a"), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_allows_ten_seconds_between_failures() {
+    for (gap, checked) in [(10_000, true), (10_001, false)] {
+        let after = first_check_after(&[0, gap - 1], "").await;
+        assert_eq!(after.is_some(), checked, "{gap}");
+    }
 }

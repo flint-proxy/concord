@@ -50,6 +50,10 @@ impl Policy {
             Policy::LoadBalance(_) => GroupKind::LoadBalance,
         }
     }
+
+    pub(crate) fn counts_failures(&self) -> bool {
+        !matches!(self, Policy::Select { .. })
+    }
 }
 
 #[cfg(test)]
@@ -127,11 +131,55 @@ struct Cached {
     node: Node,
 }
 
+const FAILURE_RUN_GAP: Duration = Duration::from_secs(10);
+
 #[derive(Default)]
 struct FailState {
     count: u32,
     first: Option<Instant>,
+    run: Option<FailureRun>,
     checking: bool,
+}
+
+/// Failures in a row: with little traffic, timed out dials never gather within the test window.
+struct FailureRun {
+    first: Instant,
+    last: Instant,
+    count: u32,
+    tested: bool,
+}
+
+impl FailureRun {
+    fn failed(run: &mut Option<FailureRun>, now: Instant) -> &mut FailureRun {
+        run.take_if(|run| now - run.last > FAILURE_RUN_GAP);
+        let run = run.get_or_insert(FailureRun {
+            first: now,
+            last: now,
+            count: 0,
+            tested: false,
+        });
+        run.last = now;
+        run.count += 1;
+        run
+    }
+
+    /// Later tests wait for `max_failed`, or an outage of everything would keep the group testing.
+    fn is_due(&self, window: Duration, max_failed: u32) -> bool {
+        let needed = if self.tested { max_failed.max(2) } else { 2 };
+        self.count >= needed && self.last - self.first > window
+    }
+}
+
+fn has_no_server(kind: OutboundKind) -> bool {
+    matches!(
+        kind,
+        OutboundKind::Direct
+            | OutboundKind::Compatible
+            | OutboundKind::Reject
+            | OutboundKind::RejectDrop
+            | OutboundKind::Pass
+            | OutboundKind::PassRule
+    )
 }
 
 pub struct Group {
@@ -646,44 +694,33 @@ impl Group {
     /// the members, and a test would only ask for more; nor does a dial that was
     /// kept off a node.
     pub(crate) fn dial_failed(&self, child: Option<OutboundKind>, err: &io::Error) -> bool {
-        if child.is_some_and(|kind| {
-            matches!(
-                kind,
-                OutboundKind::Direct
-                    | OutboundKind::Compatible
-                    | OutboundKind::Reject
-                    | OutboundKind::RejectDrop
-                    | OutboundKind::Pass
-                    | OutboundKind::PassRule
+        if child.is_some_and(has_no_server)
+            || matches!(
+                CoreError::find(err),
+                Some(CoreError::UdpUnsupported(_) | CoreError::BarredNode(_))
             )
-        }) || matches!(
-            CoreError::find(err),
-            Some(CoreError::UdpUnsupported(_) | CoreError::BarredNode(_))
-        ) || is_local_exhaustion(err)
+            || is_local_exhaustion(err)
         {
             return false;
         }
         let mut fail = lock(&self.fail);
-        let refused = is_refused(err);
-        let trigger = if refused {
-            true
-        } else {
-            fail.count += 1;
-            if fail.count == 1 {
-                fail.first = Some(Instant::now());
-                false
-            } else if fail
-                .first
-                .is_some_and(|first| first.elapsed() > self.parts.test_timeout)
-            {
-                fail.count = 0;
-                false
-            } else {
-                fail.count >= self.parts.max_failed
-            }
-        };
-        if trigger && !fail.checking {
+        let now = Instant::now();
+        let window = self.parts.test_timeout;
+        let max_failed = self.parts.max_failed;
+        if fail.first.is_none_or(|first| now - first > window) {
+            fail.count = 0;
+        }
+        fail.count += 1;
+        if fail.count == 1 {
+            fail.first = Some(now);
+        }
+        let enough = fail.count > 1 && fail.count >= max_failed;
+        let due = FailureRun::failed(&mut fail.run, now).is_due(window, max_failed);
+        if (is_refused(err) || enough || due) && !fail.checking {
             fail.checking = true;
+            if let Some(run) = &mut fail.run {
+                run.tested = true;
+            }
             return true;
         }
         false
@@ -691,8 +728,16 @@ impl Group {
 
     pub(crate) fn dial_succeeded(&self) {
         let mut fail = lock(&self.fail);
+        fail.run = None;
         if !fail.checking {
             fail.count = 0;
+        }
+    }
+
+    /// mihomo keeps its count of failures over such a stream, but they are no longer in a row.
+    pub(crate) fn dial_connected(&self, child: Option<OutboundKind>) {
+        if !child.is_some_and(has_no_server) {
+            lock(&self.fail).run = None;
         }
     }
 
@@ -700,6 +745,9 @@ impl Group {
         let mut fail = lock(&self.fail);
         fail.checking = false;
         fail.count = 0;
+        if let Some(run) = &mut fail.run {
+            run.count = 0;
+        }
     }
 }
 

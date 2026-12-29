@@ -181,7 +181,7 @@ impl Outbounds {
         let io = match leaf.connect(&cx, &dst).await {
             Ok(io) => self.watch_first_write(&chain, kind, io),
             Err(err) => {
-                self.note_dial_failed(&chain, kind, Network::Tcp, &err);
+                self.note_dial_failed(&chain, kind, &err);
                 return Err(err.to_string());
             }
         };

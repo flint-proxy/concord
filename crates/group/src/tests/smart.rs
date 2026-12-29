@@ -126,11 +126,11 @@ async fn repeated_dial_failures_make_a_smart_group_test_its_members() {
     let chain: Vec<Arc<str>> = vec![Arc::from("a"), Arc::from("s")];
     let err = io::Error::new(io::ErrorKind::TimedOut, "i/o timeout");
     rig.out
-        .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Tcp, &err);
+        .note_dial_failed(&chain, OutboundKind::Shadowsocks, &err);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!(connects("a"), 0);
     rig.out
-        .note_dial_failed(&chain, OutboundKind::Shadowsocks, Network::Udp, &err);
+        .note_dial_failed(&chain, OutboundKind::Shadowsocks, &err);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert_eq!((connects("a"), connects("b")), (1, 1));
 }

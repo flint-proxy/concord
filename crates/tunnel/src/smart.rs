@@ -4,7 +4,7 @@ use std::io;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use concord_common::{Address, BoxStream, Network, OutboundKind};
+use concord_common::{Address, BoxStream, OutboundKind};
 use concord_group::{FlowEnd, Outbounds, SmartFlow};
 use concord_net::{Direction, Meter, RelayEnd, RelayOutcome};
 use concord_platform::is_local_exhaustion;
@@ -129,7 +129,7 @@ impl Associating {
             );
         }
         let kind = decision.leaf.info().kind;
-        outbounds.note_dial_failed(chain, kind, Network::Udp, err);
+        outbounds.note_dial_failed(chain, kind, err);
     }
 }
 
@@ -191,7 +191,7 @@ impl Attempt<'_> {
     ) {
         let outbounds = &self.runtime.outbounds;
         outbounds.smart_dial_failed(before.epoch, chain, self.site, err, elapsed, corroborated);
-        outbounds.note_dial_failed(chain, kind, Network::Tcp, err);
+        outbounds.note_dial_failed(chain, kind, err);
     }
 
     /// A node that let its budget run out while another member then connected did not answer a network
@@ -322,6 +322,8 @@ pub(crate) async fn dial(
 #[cfg(test)]
 pub(crate) mod tests {
     mod attached;
+
+    use concord_common::Network;
 
     use super::*;
     use crate::runtime::Tunnel;

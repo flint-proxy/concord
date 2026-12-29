@@ -7,9 +7,7 @@ use bytes::Bytes;
 use concord_common::query_trail::traced;
 use concord_common::stream::PeekedStream;
 use concord_common::task::until_cancelled;
-use concord_common::{
-    Address, Answer, BoxStream, ConnEnd, ConnStep, EndReason, FlowMeta, Network, Stream,
-};
+use concord_common::{Address, Answer, BoxStream, ConnEnd, ConnStep, EndReason, FlowMeta, Stream};
 use concord_group::{SmartFlow, Touch};
 use concord_net::{Direction, Meter, RelayEnd, RelayOutcome, relay};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -386,7 +384,7 @@ async fn dial_plain(
         Err(err) => {
             runtime
                 .outbounds
-                .note_dial_failed(&decision.chain, kind, Network::Tcp, &err);
+                .note_dial_failed(&decision.chain, kind, &err);
             Err(FailedDial::logged(flow, decision, err))
         }
     }
@@ -419,7 +417,7 @@ pub(crate) async fn dial_once(
 
 #[cfg(test)]
 mod tests {
-    use concord_common::NullSink;
+    use concord_common::{Network, NullSink};
     use concord_net::LoopbackGuard;
 
     use concord_common::{InboundInfo, InboundKind};
