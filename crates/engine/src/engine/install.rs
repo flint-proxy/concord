@@ -35,6 +35,7 @@ pub(super) struct Prepared {
     /// The number of the last pick the ones it was asked with reflect.
     pub(super) selection_seq: Option<u64>,
     pub(super) host_credential: Option<String>,
+    pub(super) rejected: bool,
     pub(super) on_committed: Option<OnCommitted>,
 }
 
@@ -151,6 +152,7 @@ impl Saved {
         engine.hand_over_listeners(listeners, applied).await;
         if let Some(on_committed) = setup.on_committed {
             on_committed(Outcome::Installed {
+                rejected: setup.rejected,
                 general: &applied.general,
                 external_ui: applied.external_ui.as_ref(),
             });

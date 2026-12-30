@@ -177,6 +177,7 @@ fn an_apply_and_a_change_read_with_and_without_the_later_fields() {
         match serde_json::from_value::<ConfigApplyParams>(params).unwrap() {
             ConfigApplyParams {
                 source: ApplySource::Whole { setup, .. },
+                ..
             } => setup,
             _ => panic!("a whole source"),
         }

@@ -212,6 +212,7 @@ impl Engine {
             held,
             selection_seq: admission.selection_seq,
             host_credential,
+            rejected: fallback.as_ref().is_some_and(|f| f.rejected.is_some()),
             on_committed,
         };
         let replaced = self

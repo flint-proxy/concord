@@ -194,11 +194,8 @@ impl Control {
         // goes ahead of that reload.
         let gate = match source {
             ProfileSource::Started => None,
-            _ => Some(Arc::clone(&self.config_gate).lock_owned().await),
+            _ => Some(self.gate_for(ticket).await?),
         };
-        if self.life_ticket()? != ticket {
-            return Err(ApiError::conflict("stale", "core lifetime changed"));
-        }
         if let Some(value) = generation {
             let mut state = lock(&self.config_fence);
             reset_fence_for_ticket(&mut state, ticket);
@@ -214,7 +211,7 @@ impl Control {
             selection_seq: params.selection_seq,
             label: params.label,
         };
-        let result = self
+        let installed = self
             .engine
             .setup(
                 ticket,
@@ -228,22 +225,8 @@ impl Control {
                 Some(self.on_committed(ticket, generation, gate)),
                 admission,
             )
-            .await;
-        let installed = match result {
-            Ok(installed) => installed,
-            Err(failure) => {
-                // If setup rejected the profile after installing fallback, clear applied
-                // so a subsequent config.fence never confirms the rejected generation.
-                let mut state = lock(&self.config_fence);
-                if state.ticket == Some(ticket)
-                    && generation.is_some()
-                    && state.applied == generation.unwrap_or(0)
-                {
-                    state.applied = 0;
-                }
-                return Err(error(failure));
-            }
-        };
+            .await
+            .map_err(error)?;
         Ok(ConfigApplyResult {
             warnings: installed
                 .warnings
@@ -254,8 +237,20 @@ impl Control {
         })
     }
 
+    /// Refuses a request of an earlier lifetime, which would clear the fence of this one.
+    pub(super) async fn gate_for(
+        &self,
+        ticket: LifeTicket,
+    ) -> Result<tokio::sync::OwnedMutexGuard<()>, ApiError> {
+        let gate = Arc::clone(&self.config_gate).lock_owned().await;
+        if self.life_ticket()? != ticket {
+            return Err(ApiError::conflict("stale", "core lifetime changed"));
+        }
+        Ok(gate)
+    }
+
     /// Settles the commit on its own task, so a request that goes away leaves nothing undone.
-    fn on_committed(
+    pub(super) fn on_committed(
         &self,
         ticket: LifeTicket,
         generation: Option<u64>,
@@ -285,6 +280,7 @@ impl Control {
     fn settle(&self, ticket: LifeTicket, outcome: Outcome<'_>, generation: Option<u64>) {
         match outcome {
             Outcome::Installed {
+                rejected,
                 general,
                 external_ui,
             } => {
@@ -299,8 +295,8 @@ impl Control {
                     let mut state = lock(&self.config_fence);
                     reset_fence_for_ticket(&mut state, ticket);
                     state.applied = match generation {
-                        Some(value) => state.applied.max(value),
-                        None => 0,
+                        Some(value) if !rejected => state.applied.max(value),
+                        _ => 0,
                     };
                 }
                 self.publish(Some(ticket), None);
@@ -318,7 +314,7 @@ impl Control {
     ) -> Result<ChangeSeq, ApiError> {
         let ticket = self.life_ticket()?;
         self.require_configured()?;
-        let gate = Arc::clone(&self.config_gate).lock_owned().await;
+        let gate = self.gate_for(ticket).await?;
         self.commit_config_update(ticket, origin, request, None, gate)
             .await
     }
@@ -377,7 +373,7 @@ impl Control {
             options: options.map(core_options),
         };
         self.require_configured()?;
-        let gate = Arc::clone(&self.config_gate).lock_owned().await;
+        let gate = self.gate_for(ticket).await?;
         if let Some(value) = generation {
             let mut state = lock(&self.config_fence);
             reset_fence_for_ticket(&mut state, ticket);
@@ -413,6 +409,9 @@ impl Control {
         let mut state = lock(&self.config_fence);
         if let Some(ticket) = ticket {
             reset_fence_for_ticket(&mut state, ticket);
+        } else {
+            // What the lifetime that ended had applied is no longer in force.
+            state.applied = 0;
         }
         state.fenced = state.fenced.max(params.generation);
         Ok(ConfigFenceResult {

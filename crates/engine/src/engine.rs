@@ -167,6 +167,8 @@ pub struct SetupRequest {
 /// How a commit a request handed over ended.
 pub enum Outcome<'a> {
     Installed {
+        /// The refuse-all default went in instead of a profile that failed.
+        rejected: bool,
         general: &'a concord_config::general::General,
         external_ui: Option<&'a concord_net::file_server::ServedDir>,
     },

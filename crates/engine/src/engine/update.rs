@@ -261,6 +261,7 @@ impl Engine {
         // The controller takes what the patch left in force before the patch is announced.
         if let Some(on_committed) = on_committed {
             on_committed(Outcome::Installed {
+                rejected: false,
                 general,
                 external_ui: next.external_ui.as_ref(),
             });

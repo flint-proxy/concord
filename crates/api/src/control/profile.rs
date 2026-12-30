@@ -3,7 +3,7 @@ use concord_proto::ApiError;
 use concord_proto::types::*;
 use serde_json::{Map, Value};
 
-use super::{Control, core_error};
+use super::{Control, core_error, data_error};
 use crate::convert;
 
 fn mappings(values: Vec<Value>, field: &str) -> Result<Vec<Map<String, Value>>, ApiError> {
