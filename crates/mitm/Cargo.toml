@@ -59,7 +59,8 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 rquickjs = { workspace = true, optional = true }
 
-[target.'cfg(any(target_os = "android", target_env = "ohos"))'.dependencies]
+# These have no bindings in the crate; the build generates them.
+[target.'cfg(any(target_os = "android", target_env = "ohos", all(target_env = "musl", any(target_arch = "arm", target_arch = "mips"))))'.dependencies]
 rquickjs = { workspace = true, optional = true, features = ["bindgen"] }
 
 # The iOS library's global allocator gives freed memory back to the system; libc's does not.
