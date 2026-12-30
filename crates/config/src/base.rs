@@ -2,7 +2,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::error::Result;
-use crate::raw::parse_raw_with_key;
+use crate::raw::parse_raw;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProfileBase {
@@ -26,19 +26,17 @@ pub fn is_match_rule(rule: &str) -> bool {
         .eq_ignore_ascii_case("MATCH")
 }
 
-pub fn profile_base(bytes: &[u8], age_secret_key: Option<&str>) -> Result<ProfileBase> {
-    profile_base_with(bytes, age_secret_key, false)
-}
-
-pub fn profile_base_with(
-    bytes: &[u8],
-    age_secret_key: Option<&str>,
-    full: bool,
-) -> Result<ProfileBase> {
-    let digest = hex::encode(Sha256::digest(bytes));
-    let raw = parse_raw_with_key(bytes, age_secret_key)?;
+pub fn profile_base(bytes: &[u8], full: bool) -> Result<ProfileBase> {
+    let raw = parse_raw(bytes)?;
+    let mut config = raw.to_json();
+    if !full && let Value::Object(config) = &mut config {
+        for key in ["proxies", "proxy-groups", "rule", "sub-rules"] {
+            config.insert(key.into(), Value::Null);
+        }
+    }
     Ok(ProfileBase {
-        digest,
+        config,
+        digest: hex::encode(Sha256::digest(bytes)),
         match_rules: raw
             .rules
             .iter()
@@ -48,11 +46,6 @@ pub fn profile_base_with(
         proxies: raw.proxies.len(),
         proxy_groups: raw.proxy_groups.len(),
         rules: raw.rules.len(),
-        config: if full {
-            raw.to_json()
-        } else {
-            raw.to_json_light()
-        },
     })
 }
 
@@ -79,7 +72,7 @@ rules:
 
     #[test]
     fn base_leaves_the_bulk_sections_out_and_counts_them() {
-        let base = profile_base(BASE.as_bytes(), None).unwrap();
+        let base = profile_base(BASE.as_bytes(), false).unwrap();
         for key in ["proxies", "proxy-groups", "rule", "sub-rules"] {
             assert_eq!(base.config[key], Value::Null, "{key}");
         }
@@ -92,7 +85,7 @@ rules:
 
     #[test]
     fn base_full_keeps_the_bulk_sections() {
-        let base = profile_base_with(BASE.as_bytes(), None, true).unwrap();
+        let base = profile_base(BASE.as_bytes(), true).unwrap();
         assert_eq!(base.config["proxies"].as_array().unwrap().len(), 1);
         assert_eq!(base.config["proxy-groups"].as_array().unwrap().len(), 1);
         assert_eq!(base.config["rule"].as_array().unwrap().len(), 3);
@@ -105,13 +98,7 @@ rules:
     fn a_byte_order_mark_does_not_hide_the_first_key() {
         let profile =
             "\u{feff}proxies:\n  - {name: a, type: socks5, server: 127.0.0.1, port: 1080}\n";
-        assert_eq!(
-            parse_raw_with_key(profile.as_bytes(), None)
-                .unwrap()
-                .proxies
-                .len(),
-            1
-        );
+        assert_eq!(parse_raw(profile.as_bytes()).unwrap().proxies.len(), 1);
     }
 
     #[test]

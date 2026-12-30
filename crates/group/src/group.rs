@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use arc_swap::ArcSwap;
 use concord_common::sync::lock;
-use concord_common::{CoreError, FlowMeta, OutboundKind, is_refused};
+use concord_common::{CoreError, Excerpt, FlowMeta, OutboundKind, is_refused};
 use concord_config::group::GroupKind;
 use concord_config::members::{Selection, selected};
 use concord_platform::is_local_exhaustion;
@@ -29,7 +29,10 @@ use crate::strategy::Strategy;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Touch {
     Yes,
+    /// Starts no health check, but drops a dead pin and settles a sticky session.
     No,
+    /// Leaves the user's pins and the sticky sessions as they are.
+    Peek,
 }
 
 pub enum Policy {
@@ -91,6 +94,14 @@ impl Pick {
         match self {
             Pick::Node(node) => node.name(),
             Pick::Rejected { shown, .. } => shown,
+        }
+    }
+
+    pub(crate) fn same(&self, other: &Pick) -> bool {
+        match (self, other) {
+            (Pick::Node(a), Pick::Node(b)) => a.same(b),
+            (Pick::Rejected { shown: a, .. }, Pick::Rejected { shown: b, .. }) => a == b,
+            _ => false,
         }
     }
 }
@@ -204,6 +215,7 @@ impl Group {
                 parts.max_failed,
                 parts.interval,
                 parts.test_timeout,
+                *parts.shared.memory.salt(),
             )),
             _ => None,
         };
@@ -286,9 +298,14 @@ impl Group {
         self.smart.is_some()
     }
 
-    /// Select, url-test, smart and fallback take a manual pick.
     pub fn is_selectable(&self) -> bool {
-        !self.is_load_balance()
+        match self.parts.policy {
+            Policy::Select { .. }
+            | Policy::UrlTest { .. }
+            | Policy::Smart { .. }
+            | Policy::Fallback => true,
+            Policy::LoadBalance(_) => false,
+        }
     }
 
     pub fn empty_fallback(&self) -> &Arc<Leaf> {
@@ -308,10 +325,10 @@ impl Group {
     }
 
     fn watches_health(&self) -> bool {
-        matches!(
-            self.parts.policy,
-            Policy::UrlTest { .. } | Policy::Smart { .. } | Policy::Fallback
-        )
+        match self.parts.policy {
+            Policy::UrlTest { .. } | Policy::Smart { .. } | Policy::Fallback => true,
+            Policy::Select { .. } | Policy::LoadBalance(_) => false,
+        }
     }
 
     pub(crate) fn test_timeout(&self) -> Duration {
@@ -353,7 +370,7 @@ impl Group {
                     .selections
                     .restore_provider_pick(&self.parts.name, pick);
                 *pending = None;
-            } else if !self.awaiting_provider(&next) {
+            } else if !self.awaits_provider(&next) {
                 *pending = None;
             }
         }
@@ -377,7 +394,7 @@ impl Group {
         self.lists(members, proxy) || self.is_dropped(members, proxy)
     }
 
-    fn awaiting_provider(&self, members: &Members) -> bool {
+    pub(crate) fn awaits_provider(&self, members: &Members) -> bool {
         self.parts
             .uses
             .iter()
@@ -390,7 +407,7 @@ impl Group {
         if self.keeps(&members, proxy) {
             return true;
         }
-        if self.awaiting_provider(&members) {
+        if self.awaits_provider(&members) {
             *lock(&self.rebuild) = Some(proxy.to_owned());
         }
         false
@@ -463,11 +480,12 @@ impl Group {
         members.emptiness().listed(members.nodes(), fallback)
     }
 
-    pub fn listing(&self, members: &Members) -> Vec<Arc<str>> {
+    pub fn listing(&self, members: &Members, of: &Excerpt) -> (Vec<Arc<str>>, Option<u32>) {
         #[cfg(test)]
         LISTING_CALLS.with(|calls| calls.set(calls.get() + 1));
         let listed = self.listed(members);
-        listed.iter().map(|node| node.name().clone()).collect()
+        let names = listed.iter().map(Node::name);
+        of.take(names.filter(|name| of.has(name)).cloned())
     }
 
     pub fn pick(self: &Arc<Self>, flow: &FlowMeta, host: Option<&str>, touch: Touch) -> Pick {
@@ -542,7 +560,8 @@ impl Group {
                         return Pick::Node(node.clone());
                     }
                     let selections = &self.parts.shared.selections;
-                    if !selections.is_probing(&self.parts.name)
+                    if touch != Touch::Peek
+                        && !selections.is_probing(&self.parts.name)
                         && selections.revoke(&self.parts.name)
                     {
                         self.parts.shared.route.moved();
@@ -555,7 +574,7 @@ impl Group {
                 Pick::Node(node.clone())
             }
             Policy::LoadBalance(strategy) => {
-                let index = strategy.pick(nodes, flow, host, &self.parts.url, touch == Touch::Yes);
+                let index = strategy.pick(nodes, flow, host, &self.parts.url, touch);
                 Pick::Node(nodes.get(index).unwrap_or(first).clone())
             }
         }
@@ -663,17 +682,16 @@ impl Group {
 
     /// The name the host shows as the current pick; empty for load balancing.
     pub fn now(self: &Arc<Self>, flow: &FlowMeta) -> String {
-        self.now_with_members_id(flow).0
+        if self.is_load_balance() {
+            return String::new();
+        }
+        self.pick_with_members_id(flow).0.name().to_string()
     }
 
-    pub(crate) fn now_with_members_id(self: &Arc<Self>, flow: &FlowMeta) -> (String, u64) {
-        if self.is_load_balance() {
-            return (String::new(), 0);
-        }
+    pub(crate) fn pick_with_members_id(self: &Arc<Self>, flow: &FlowMeta) -> (Pick, u64) {
         let members = self.members();
-        let id = members.id();
         let pick = self.pick_with_members(&members, flow, None, Touch::No);
-        (pick.name().to_string(), id)
+        (pick, members.id())
     }
 
     /// The manual pick, empty for one the group does not list.

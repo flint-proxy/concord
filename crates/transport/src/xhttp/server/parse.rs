@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use concord_common::http_text::{is_token, trim_ows};
 use concord_common::xhttp::{DataPlacement, IdPlacement, PaddingPlacement, XhttpServerOptions};
 
 use super::super::config::{Draw, padding_names, uplink_data_key};
@@ -116,7 +117,7 @@ fn parse_header_lines<'a>(
             .ok_or(HeadError::BadRequest)?;
         let name = std::str::from_utf8(name)
             .ok()
-            .filter(|name| is_token(name))
+            .filter(|name| is_token(name.as_bytes()))
             .ok_or(HeadError::BadRequest)?;
         let value = trim_ows(value);
         if has_invalid_header_chars(value) {
@@ -187,16 +188,6 @@ fn take(headers: &mut Headers, name: &str) -> Vec<Vec<u8>> {
         .collect()
 }
 
-fn trim_ows(mut value: &[u8]) -> &[u8] {
-    while let [b' ' | b'\t', rest @ ..] = value {
-        value = rest;
-    }
-    while let [rest @ .., b' ' | b'\t'] = value {
-        value = rest;
-    }
-    value
-}
-
 /// `httpguts.ValidHostHeader`.
 fn valid_host(host: &[u8]) -> bool {
     host.iter()
@@ -212,7 +203,7 @@ pub(crate) fn parse_h1_head(raw: &[u8]) -> Result<ParsedHead, HeadError> {
     let method = parts
         .next()
         .and_then(|m| std::str::from_utf8(m).ok())
-        .filter(|m| is_token(m))
+        .filter(|m| is_token(m.as_bytes()))
         .ok_or(HeadError::BadRequest)?;
     let target = parts
         .next()
@@ -257,17 +248,6 @@ pub(crate) fn parse_h1_head(raw: &[u8]) -> Result<ParsedHead, HeadError> {
         expect_continue: summary.expect_continue,
         keep_alive: summary.keep_alive,
     })
-}
-
-fn is_token(s: &str) -> bool {
-    !s.is_empty()
-        && s.bytes().all(|b| {
-            matches!(
-                b,
-                b'!' | b'#' | b'$' | b'%' | b'&' | b'\'' | b'*' | b'+' | b'-' | b'.' | b'^'
-                    | b'_' | b'`' | b'|' | b'~' | b'0'..=b'9' | b'A'..=b'Z' | b'a'..=b'z'
-            )
-        })
 }
 
 fn has_invalid_header_chars(s: &[u8]) -> bool {
@@ -458,10 +438,9 @@ pub(crate) fn extract_header_cookie_payload(
     let max_bytes = cfg.sc_max_each_post_bytes.max();
     let max_b64 = max_bytes.saturating_mul(4) / 3 + 4;
     let placement = cfg.uplink_data_placement;
-    let key = uplink_data_key(&cfg.uplink_data_key, placement);
-
     let header_payload = if matches!(placement, DataPlacement::Auto | DataPlacement::Header) {
         // `<key>-<index>` headers, the name in any case.
+        let key = uplink_data_key(&cfg.uplink_data_key, DataPlacement::Header);
         let parts = req.headers.iter().filter_map(|(name, value)| {
             let (head, rest) = name.as_bytes().split_at_checked(key.len())?;
             let suffix = rest.strip_prefix(b"-")?;
@@ -475,6 +454,7 @@ pub(crate) fn extract_header_cookie_payload(
 
     let cookie_payload = if matches!(placement, DataPlacement::Auto | DataPlacement::Cookie) {
         // `<key>_<index>` cookies.
+        let key = uplink_data_key(&cfg.uplink_data_key, DataPlacement::Cookie);
         let parts = req
             .headers
             .iter()

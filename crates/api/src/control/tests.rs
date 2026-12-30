@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use concord_common::Origin;
-use concord_engine::{Engine, EngineConfig};
+use concord_engine::{Engine, EngineConfig, Failure, ProfileSource, SetupRequest};
 use concord_platform::NativePlatform;
 use concord_proto::types::*;
 use concord_test_support::port_to_bind_later;
@@ -376,5 +376,74 @@ async fn config_fence_and_generation_enforce_monotonic_order() {
         0
     );
 
+    control.shutdown().await;
+}
+
+#[tokio::test]
+async fn config_fence_never_confirms_a_rejected_generation_whose_caller_is_gone() {
+    let home = tempfile::tempdir().unwrap();
+    let control = control_with(ControlOptions::default());
+    init(&control, home.path()).await;
+    let path = home.path().join("config.yaml");
+    std::fs::write(&path, "rules:\n  - MATCH,NOWHERE\n").unwrap();
+    let ticket = control.life_ticket().unwrap();
+    let on_committed = control.on_committed(ticket, Some(7), None);
+    let request = SetupRequest {
+        source: ProfileSource::Whole {
+            path: path.to_str().unwrap().to_string(),
+            sha256: None,
+        },
+        selected: Default::default(),
+        options: Default::default(),
+    };
+    // What a dropped `config.apply` leaves behind: the commit's own callback and nothing after it.
+    let rejected = control
+        .engine
+        .setup(
+            ticket,
+            Origin::Host,
+            request,
+            None,
+            Some(on_committed),
+            Default::default(),
+        )
+        .await;
+    assert!(matches!(rejected, Err(Failure::ConfigRejected { .. })));
+    let fence = control
+        .config_fence(ConfigFenceParams { generation: 7 })
+        .await
+        .unwrap();
+    assert_eq!((fence.applied, fence.fenced), (0, 7));
+    control.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_request_of_an_earlier_lifetime_leaves_the_fence_alone() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join("config.yaml"),
+        "rules:\n  - MATCH,DIRECT\n",
+    )
+    .unwrap();
+    let control = embedded();
+    init(&control, home.path()).await;
+    let old = control.life_ticket().unwrap();
+    let mut numbered = whole(home.path());
+    numbered.generation = Some(3);
+    control
+        .config_apply_as(Origin::Host, numbered)
+        .await
+        .unwrap();
+    control.shutdown().await;
+    let ended = control
+        .config_fence(ConfigFenceParams { generation: 4 })
+        .await
+        .unwrap();
+    assert_eq!(ended.applied, 0);
+
+    init(&control, home.path()).await;
+    assert!(control.gate_for(old).await.is_err());
+    let current = control.life_ticket().unwrap();
+    assert!(control.gate_for(current).await.is_ok());
     control.shutdown().await;
 }
