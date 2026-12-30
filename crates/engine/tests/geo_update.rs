@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use concord_common::sync::lock;
 use concord_common::{
-    CoreEvent, CoreOptions, EventSink, ResourceKind, ResourcePhase, ResourceUpdate, RouteStamp,
+    CoreEvent, CoreOptions, EventSink, Refresh, ResourceKind, ResourcePhase, ResourceUpdate,
+    RouteStamp,
 };
 use concord_engine::{Engine, EngineConfig, SetupRequest};
 use concord_platform::NativePlatform;
@@ -326,6 +327,61 @@ async fn a_database_dns_needs_and_lacks_is_fetched_and_reported() {
         ),
         "{seen:?}"
     );
+    rig.engine.shutdown().await;
+}
+
+/// The rule-set category `code` with one domain, as `GeoSite.dat` holds it.
+fn site_list(code: &str, domain: &str) -> Vec<u8> {
+    let field = |tag: u8, body: &[u8]| {
+        let mut out = vec![tag, body.len() as u8];
+        out.extend_from_slice(body);
+        out
+    };
+    let mut site = field(0x0a, code.as_bytes());
+    let mut entry = vec![0x08, 0x02];
+    entry.extend(field(0x12, domain.as_bytes()));
+    site.extend(field(0x12, &entry));
+    field(0x0a, &site)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_update_of_the_databases_in_use_answers_for_each_and_leaves_the_others() {
+    let new = site_list("CN", "new.example");
+    let sites = serve(Some(new.clone().leak())).await;
+    let broken = serve(Some(b"not a database")).await;
+    let rig = Rig::new().await;
+    std::fs::write(
+        rig.home.path().join("GeoSite.dat"),
+        site_list("CN", "old.example"),
+    )
+    .unwrap();
+    let urls = format!(
+        "geox-url:\n  geosite: http://{sites}/g\n  mmdb: http://{broken}/m\n  asn: http://{broken}/a\n"
+    );
+    rig.apply(&format!("{urls}rules:\n  - MATCH,DIRECT\n"))
+        .await;
+    assert!(rig.engine.geo_update_used().await.is_empty());
+
+    rig.apply(&format!(
+        "{urls}rules:\n  - GEOSITE,CN,DIRECT\n  - MATCH,DIRECT\n"
+    ))
+    .await;
+    for updated in [Refresh::Updated, Refresh::Unchanged] {
+        let outcomes = rig.engine.geo_update_used().await;
+        let [sites] = outcomes.as_slice() else {
+            panic!("{outcomes:?}");
+        };
+        assert_eq!(
+            (sites.kind, sites.file.as_str()),
+            ("GEOSITE", "GeoSite.dat")
+        );
+        assert_eq!(*sites.outcome.as_ref().unwrap(), updated);
+    }
+    assert_eq!(
+        std::fs::read(rig.home.path().join("GeoSite.dat")).unwrap(),
+        new
+    );
+    assert!(rig.geo_events("MMDB").is_empty() && rig.geo_events("ASN").is_empty());
     rig.engine.shutdown().await;
 }
 

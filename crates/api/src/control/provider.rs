@@ -1,5 +1,5 @@
-use concord_common::Address;
-use concord_engine::{DelayTarget, NodeStateView, NodeView, ops};
+use concord_common::{Address, Refresh};
+use concord_engine::{DelayTarget, GeoUpdateOutcome, NodeStateView, NodeView, ops};
 use concord_proto::ApiError;
 use concord_proto::types::*;
 
@@ -148,12 +148,28 @@ impl Control {
         kind: &str,
     ) -> Result<impl Future<Output = Result<(), ApiError>> + Send + 'static, ApiError> {
         let outcome = self.engine.geo_update_outcome(kind).map_err(core_error)?;
-        Ok(async move { outcome.await.map_err(core_error) })
+        Ok(async move { outcome.await.map(|_| ()).map_err(core_error) })
     }
 
     pub(super) async fn geo_update(&self, params: GeoUpdateParams) -> Result<Empty, ApiError> {
         self.engine.geo_update(&params.kind).map_err(core_error)?;
         Ok(Empty {})
+    }
+
+    pub(super) async fn geo_update_used(&self, _params: Empty) -> Result<GeoUpdateList, ApiError> {
+        let files = self.engine.geo_update_used().await;
+        Ok(GeoUpdateList {
+            files: files.into_iter().map(geo_update_result).collect(),
+        })
+    }
+}
+
+fn geo_update_result(view: GeoUpdateOutcome) -> GeoUpdateResult {
+    GeoUpdateResult {
+        kind: view.kind.to_string(),
+        file: view.file,
+        updated: matches!(view.outcome, Ok(Refresh::Updated)),
+        error: view.outcome.err().map(|err| core_error(err).message),
     }
 }
 

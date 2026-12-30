@@ -157,7 +157,7 @@ impl GeoUpdater {
         self: &Arc<Self>,
         file: GeoFile,
         fetcher: Arc<dyn Fetcher>,
-    ) -> impl Future<Output = Result<(), Failure>> + Send + 'static {
+    ) -> impl Future<Output = Result<Refresh, Failure>> + Send + 'static {
         let (claim, ended) = {
             let mut outcomes = lock(&self.outcomes);
             let claim = self.claim_in(outcomes.as_mut_slice(), file);
@@ -177,7 +177,8 @@ impl GeoUpdater {
             let outcome = ended.wait_for(Option::is_some).await.map_err(|_| lost())?;
             match &*outcome {
                 Some(ResourcePhase::Failed(message)) => Err(Failure::core(message.clone())),
-                _ => Ok(()),
+                Some(ResourcePhase::Updated) => Ok(Refresh::Updated),
+                _ => Ok(Refresh::Unchanged),
             }
         }
     }
