@@ -154,7 +154,7 @@ impl Saved {
             on_committed(Outcome::Installed {
                 rejected: setup.rejected,
                 general: &applied.general,
-                external_ui: applied.external_ui.as_ref(),
+                external_ui: applied.external_ui.as_ref().map(|ui| &ui.served),
             });
             engine.publish_standing();
         }

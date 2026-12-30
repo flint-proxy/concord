@@ -263,7 +263,7 @@ pub(crate) fn listen_spec(general: &General) -> ListenSpec {
 pub(crate) struct Applied {
     pub general: General,
     /// The directory the profile serves under `/ui/`; only a core that owns its profile has one.
-    pub external_ui: Option<concord_net::file_server::ServedDir>,
+    pub external_ui: Option<external_ui::ExternalUi>,
     pub ntp: NtpConfig,
     pub tun: TunConfig,
     pub tun_inet4: Option<Prefix>,

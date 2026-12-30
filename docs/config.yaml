@@ -148,6 +148,10 @@ external-controller-cors:
 #external-ui: ui
 #external-ui-name: zashboard
 
+# Archive, a zip or a tar.gz, an empty `external-ui` is filled from.
+#external-ui: ui
+#external-ui-url: https://github.com/MetaCubeX/metacubexd/archive/refs/heads/gh-pages.zip
+
 # --- Memory watchdog: see compatibility.md#deliberate-differences ---
 
 # Free memory, and close connections if that is not enough, before the system runs out. Any of the

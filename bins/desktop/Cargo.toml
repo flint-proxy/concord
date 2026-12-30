@@ -38,7 +38,10 @@ tracing-subscriber = { workspace = true }
 concord-engine = { workspace = true, features = ["script", "test-support"] }
 concord-test-support = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
+flate2 = { workspace = true }
+tar = { workspace = true }
 tempfile = { workspace = true }
+zip = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }

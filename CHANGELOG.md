@@ -68,6 +68,11 @@
 
 ### Features
 
+- The executable takes mihomo's command line: `-d`, `-f`, `-t`, `-v`, `CLASH_HOME_DIR` and `CLASH_CONFIG_FILE`. A router
+  package or a script that starts `mihomo` can start Concord in its place with the same `config.yaml`, which is then
+  never rewritten. An option of mihomo's that Concord does not have stops it with an error.
+- `concord run` fills an empty `external-ui` directory from `external-ui-url`, or with metacubexd without that key, and
+  a dashboard's update button (`POST /upgrade/ui`) works. The key was ignored with a warning before.
 - `smart` groups move a site only when connections through its member wait clearly longer than through another, judge
   HTTP/3 apart from TCP, give up sooner on a member that does not answer, and keep what they learned for each network
   in `smart.cache` across restarts.

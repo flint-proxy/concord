@@ -116,9 +116,24 @@ fn unlinkat(dir: BorrowedFd<'_>, name: &OsStr) -> io::Result<()> {
 }
 
 fn renameat(dir: BorrowedFd<'_>, from: &OsStr, to: &OsStr) -> io::Result<()> {
+    renameat_between((dir, from), (dir, to))
+}
+
+fn renameat_between(
+    (from_dir, from): (BorrowedFd<'_>, &OsStr),
+    (to_dir, to): (BorrowedFd<'_>, &OsStr),
+) -> io::Result<()> {
     let (from, to) = (name_of(from)?, name_of(to)?);
-    // SAFETY: `dir` is an open directory descriptor and both names are NUL-terminated.
-    cvt(unsafe { libc::renameat(dir.as_raw_fd(), from.as_ptr(), dir.as_raw_fd(), to.as_ptr()) })
+    let (from_dir, to_dir) = (from_dir.as_raw_fd(), to_dir.as_raw_fd());
+    // SAFETY: both are open directory descriptors and both names are NUL-terminated.
+    cvt(unsafe { libc::renameat(from_dir, from.as_ptr(), to_dir, to.as_ptr()) })
+}
+
+pub fn rename(base: BorrowedFd<'_>, from: &[OsString], to: &[OsString]) -> io::Result<()> {
+    let ((from_parents, from), (to_parents, to)) = (split_name(from)?, split_name(to)?);
+    let from_dir = open_dir(base, from_parents, None)?;
+    let to_dir = open_dir(base, to_parents, None)?;
+    renameat_between((from_dir.as_fd(), from), (to_dir.as_fd(), to))
 }
 
 /// Opens each component relative to its parent without following a symlink, so

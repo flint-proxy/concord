@@ -174,7 +174,19 @@ async fn checked(
 ) -> Result<(Vec<WarningView>, Vec<u8>), Failure> {
     on_parse_stack(move || {
         let bytes = read_yaml(&scope, &path)?;
+        let runs_in = match scope {
+            CallerScope::Standalone => context.home.clone(),
+            _ => None,
+        };
+        if runs_in.is_some() && bytes.is_empty() {
+            return Err(Failure::Config(concord_config::ConfigError::new(
+                "the profile is empty",
+            )));
+        }
         let (profile, _) = apply::load(parse_raw(&bytes)?, &context)?;
+        if let Some(home) = runs_in {
+            apply::external_ui::check(&home, &profile.general)?;
+        }
         Ok((crate::views::warning_views(&profile), bytes))
     })
     .await?

@@ -38,6 +38,8 @@ socket2 = { workspace = true }
 async-trait = { workspace = true }
 bytes = { workspace = true }
 flate2 = { workspace = true }
+tar = { workspace = true }
+zip = { workspace = true }
 hex = { workspace = true }
 http = { workspace = true }
 md-5 = { workspace = true }

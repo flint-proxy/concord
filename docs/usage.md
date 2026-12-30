@@ -38,6 +38,25 @@ On Windows the TUN adapter's GUID is derived from its name, as in mihomo and sin
 profile for it across restarts. Profiles that older Concord builds left behind with a random GUID each time
 (`Network 2`, `Network 3`, and so on) are not removed.
 
+### In Place Of mihomo
+
+Started with mihomo's options, Concord behaves as mihomo's command line does, so a router package or a script that runs
+`mihomo` can run this executable under that name:
+
+```sh
+mihomo -d /etc/mihomo          # run /etc/mihomo/config.yaml
+mihomo -d /etc/mihomo -t       # check it; exit status 1 when it does not load
+mihomo -v                      # Mihomo-compatible Concord v0.1.1 linux aarch64
+```
+
+`-d` and `-f`, or `CLASH_HOME_DIR` and `CLASH_CONFIG_FILE`, name the home directory and the profile, which default to
+`~/.config/mihomo` and `config.yaml` in it. A home without a profile gets one with `mixed-port: 7890`, as in mihomo. The
+profile is run where it is and never rewritten, not by a reload through the controller either, unlike with
+`concord run -c`. `-m` has no effect. With no argument at all, Concord runs this way when it is named `mihomo` or one of
+those variables is set. Options and variables that Concord cannot honour (`-secret`, `-ext-ctl` and its variants,
+`-ext-ui`, `-config`, `-age-secret-key`, `-post-up`, `-post-down`) stop it with an error that names them, as do the
+subcommands `generate`, `convert-ruleset`, `age` and `yq`.
+
 ### Running As A Server
 
 A profile whose `listeners` declare protocol servers runs as a server with the same command; there is no separate
@@ -195,8 +214,7 @@ The profile's `external-controller` and `secret` serve the Clash REST API, so da
 and yacd connect as they do to other Clash cores. The controller moves with each profile the core loads, except one a
 dashboard asks it to reload, which leaves the controller where it is, as mihomo does. [compatibility.md](compatibility.md) lists the endpoints that differ.
 
-`concord run` can serve the dashboard itself. Unpack a dashboard's static build into a directory inside the home
-directory and point `external-ui` at it:
+`concord run` can serve the dashboard itself. Point `external-ui` at a directory inside the home directory:
 
 ```yaml
 external-controller: 127.0.0.1:9090
@@ -204,7 +222,11 @@ secret: change-me
 external-ui: ui
 ```
 
-With the files in `~/.config/concord/ui`, open `http://127.0.0.1:9090/ui/`. Concord does not download a dashboard.
+Open `http://127.0.0.1:9090/ui/`. When the directory is empty or missing, `concord run` downloads a dashboard into it at
+start and on a reload, through the rules of the profile: the archive `external-ui-url` names, a zip or a tar.gz, or
+metacubexd without that key, as in mihomo. `external-ui-name` puts it in a subdirectory. A dashboard's own update
+button (`POST /upgrade/ui`) downloads it again. The files there are replaced only once the new ones are unpacked beside
+them, so a damaged archive or a full disk leaves them as they were. Nothing is unpacked over the home directory itself.
 Everything in the directory is readable without the `secret`, so keep nothing else in it: pointing `external-ui` at
 the home directory itself serves `config.yaml`, with the `secret` in it. The API still requires the `secret`. The
 directory cannot pass through a symlink.

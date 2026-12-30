@@ -78,6 +78,7 @@ impl Routes {
             (&Method::GET, ["dns", "query"]) => self.dns_query(&request).await,
             (&Method::GET, ["ui", ..]) if self.ui.is_some() => not_found_text(),
             (_, ["ui", ..]) if self.ui.is_some() => method_not_allowed(),
+            (&Method::POST, ["upgrade", "ui"]) if self.ui.is_some() => self.update_ui().await,
             (_, ["restart" | "upgrade" | "debug" | "storage" | "ui", ..]) => unsupported(),
             (
                 _,
@@ -565,6 +566,13 @@ impl Routes {
         {
             Ok(_) => empty(StatusCode::NO_CONTENT),
             Err(err) => error(StatusCode::BAD_REQUEST, &err.message),
+        }
+    }
+
+    async fn update_ui(&self) -> Response<Body> {
+        match self.control.download_dashboard(false).await {
+            Ok(_) => json(&json!({ "status": "ok" })),
+            Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, &err.message),
         }
     }
 

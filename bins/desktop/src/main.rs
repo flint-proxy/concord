@@ -1,10 +1,11 @@
 //! `concord`: the core process of the desktop app. It reads the session token
 //! from its standard input, dials the socket the app listens on, proves both ends
 //! hold the token, then speaks length-prefixed JSON frames until that connection ends.
-//! `concord run` runs a profile without an app; see `standalone`. `concord -t` checks one; see
-//! `check`.
+//! `concord run` runs a profile without an app; see `standalone`. `concord -t -c` checks one; see
+//! `check`. Started as mihomo is, it answers as mihomo does; see `mihomo`.
 
 mod check;
+mod mihomo;
 mod standalone;
 
 use std::io::BufRead;
@@ -44,7 +45,13 @@ pub static MALLOC_CONF: Option<&'static libc::c_char> = Some({
 fn main() -> ExitCode {
     #[cfg(unix)]
     concord_platform::unblock_control_signals();
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args();
+    let program = args.next();
+    let args: Vec<String> = args.collect();
+    if mihomo::is_meant(program.as_deref(), &args, |name| std::env::var_os(name)) {
+        return as_mihomo(&args);
+    }
+    let mut args = args.into_iter();
     let Some(first) = args.next() else {
         eprintln!("Arguments error");
         return ExitCode::FAILURE;
@@ -90,6 +97,48 @@ fn main() -> ExitCode {
         }
     };
     block_on(|| embedded(first, token))
+}
+
+fn as_mihomo(args: &[String]) -> ExitCode {
+    let command = match mihomo::parse(args, |name| std::env::var_os(name)) {
+        Ok(command) => command,
+        Err(message) => {
+            eprint!("[ERROR] {message}\n\n{}", mihomo::USAGE);
+            return ExitCode::FAILURE;
+        }
+    };
+    match command {
+        mihomo::Command::Help => {
+            print!("{}", mihomo::USAGE);
+            ExitCode::SUCCESS
+        }
+        mihomo::Command::Version => {
+            println!("{}", mihomo::version());
+            ExitCode::SUCCESS
+        }
+        _ if concord_platform::is_setuid_elevated() => {
+            eprintln!("[ERROR] standalone modes are disabled when running setuid");
+            ExitCode::FAILURE
+        }
+        mihomo::Command::Check { home, config } => match mihomo::prepare(&home, &config) {
+            Ok(()) => block_on(|| mihomo::check(home, config)),
+            Err(err) => unprepared(&config, &err),
+        },
+        mihomo::Command::Run(options) => {
+            let config = options.config.clone().unwrap_or_default();
+            match mihomo::prepare(&options.home, &config) {
+                Ok(()) => {
+                    block_on(|| async { standalone::run(control(false, true), options).await })
+                }
+                Err(err) => unprepared(&config, &err),
+            }
+        }
+    }
+}
+
+fn unprepared(config: &std::path::Path, err: &std::io::Error) -> ExitCode {
+    eprintln!("[ERROR] {}: {err}", config.display());
+    ExitCode::FAILURE
 }
 
 fn block_on<F: Future<Output = ExitCode>>(work: impl FnOnce() -> F) -> ExitCode {

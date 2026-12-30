@@ -88,7 +88,7 @@ have is ignored without an entry, as in mihomo.
 | A node of an unsupported type, or one whose options cannot be built | The whole profile fails, or, for options checked when connecting, the node's connections fail | The node is set aside with a warning |
 | `listeners`, `tunnels`, `ss-config`, `vmess-config` and `tuic-server` | Opened when the profile loads | Opened when the host starts the listeners, as with the ports, and closed when it stops them; `concord run` starts them at once. See Partial Support for what they serve |
 | `external-controller-tls`, `-unix`, `-pipe` and `external-doh-server` | Opened | Never opened; the host opens listeners through the API |
-| `external-controller`, `secret`, `external-controller-cors`, `external-ui` and `external-ui-name` | Read from the profile | Read from the profile when Concord runs on its own (`concord run`). An app that embeds Concord sets the first three itself and serves no `external-ui`, and the profile's values are ignored, noted at `info` |
+| `external-controller`, `secret`, `external-controller-cors`, `external-ui`, `external-ui-name` and `external-ui-url` | Read from the profile | Read from the profile when Concord runs on its own (`concord run`). An app that embeds Concord sets the first three itself and serves no `external-ui`, and the profile's values are ignored, noted at `info` |
 | An `external-ui` that is outside the home directory, passes through a symlink, or is a file | Served: a directory outside it when `SAFE_PATHS` lists it, and a symlink is followed | Refused: the apply fails, naming the key and the path. A name under the directory that passes through a symlink answers 404 |
 | `external-ui` taken out of the profile | The directory stays served until the process restarts | `/ui/` closes when the profile is reloaded with `SIGHUP`. A `PUT /configs` leaves it served, as in mihomo |
 | Dashboard changes in an app that embeds Concord | mihomo's embedded builds refuse `PUT`/`PATCH /configs`, `PATCH /rules/disable` and the geo update | Allowed, except `PUT /configs` and `tun` in `PATCH /configs`, which belong to the app; the app is told of every change so it stays in step |
@@ -324,14 +324,15 @@ their names in the connection's chain. They are not listed among the proxies.
 Concord serves the Clash REST and WebSocket API, in mihomo's shapes, for dashboards such as metacubexd, zashboard and yacd, with the same
 paths, fields, status codes, `Authorization: Bearer` secret and CORS. The differences:
 
-- Not served, answered with status 501: `/restart`, `/upgrade` (core, UI and geo), `/debug`, `/storage`, and `/ui`
-  unless `external-ui` is served.
+- Not served, answered with status 501: `/restart`, `/upgrade` (core and geo), `/debug`, `/storage`, and `/ui` and
+  `/upgrade/ui` unless `external-ui` is served.
 - `external-ui` is served as in mihomo: a `GET` for `/ui` is redirected to `/ui/`, and the files under the directory
   are served there without the `secret`: every file in it, so an `external-ui` of the home directory itself serves
   `config.yaml` and the `secret` in it, as in mihomo. Other methods on those paths need the `secret` before they get their 405.
   `external-ui-name` is checked to stay inside the directory and does not move what is served: a dashboard in
-  `<external-ui>/<name>` is at `/ui/<name>/`. `external-ui-url` is not supported; nothing is downloaded. The directory
-  is read at start and on `SIGHUP`, with `external-controller` and `secret`; `PUT /configs` does not change it.
+  `<external-ui>/<name>` is at `/ui/<name>/`. An empty or missing directory is filled from `external-ui-url` as in
+  mihomo, but once the core runs, where mihomo waits for the download. The directory is read at start and on `SIGHUP`,
+  with `external-controller` and `secret`; `PUT /configs` does not change it.
 - `PATCH /configs` changes what Concord changes live: `mode`, `log-level`, `ipv6`, `allow-lan`, `bind-address`,
   `lan-allowed-ips`, `lan-disallowed-ips`, `mixed-port`, `tcp-concurrent`, `find-process-mode` and, when Concord runs
   on its own, `tun`. A request that names any other setting (ports other than `mixed-port`, `interface-name`,
@@ -339,7 +340,8 @@ paths, fields, status codes, `Authorization: Bearer` secret and CORS. The differ
   applied; mihomo applies them.
 - `PUT /configs` reads a `path` only inside the home directory; `SAFE_PATHS` is not read. The profile, given by
   `path` or `payload` or, with neither, the file `concord run` started with, replaces the working `config.yaml` once
-  it is installed, and is not installed when that file cannot be written; mihomo leaves the file alone.
+  it is installed, and is not installed when that file cannot be written; mihomo leaves the file alone, as does
+  Concord started with mihomo's options.
 - `PUT /configs` without `force=true` keeps `port`, `socks-port`, `mixed-port`, `redir-port`, `tproxy-port`,
   `allow-lan`, `bind-address`, `lan-allowed-ips`, `lan-disallowed-ips` and `skip-auth-prefixes` as they are, as mihomo
   does; `?force=true` takes them from the profile. The listeners of `ss-config`, `vmess-config` and `tuic-server`

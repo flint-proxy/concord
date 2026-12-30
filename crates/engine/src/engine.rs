@@ -41,6 +41,7 @@ mod candidate;
 pub(crate) mod commit_tests;
 mod config;
 mod connections;
+mod dashboard;
 #[cfg(test)]
 mod dns_reload_tests;
 mod events;
@@ -88,6 +89,7 @@ pub use crate::accepted::{ControllerPatch, GeneralPatch, GeoPatch, SavedControll
 pub use peer_ports::PeerAdmission;
 pub use providers::ListedProxyProvider;
 
+pub use dashboard::Dashboard;
 pub use life::LifeTicket;
 pub(crate) use life::{Claim, Lifecycle};
 pub(crate) use lifecycle::same_home;
@@ -395,6 +397,11 @@ impl Engine {
     /// The file a reload that names none reads again; without one it reads the working profile.
     pub fn set_started_from(&self, file: Option<(CallerScope, PathBuf)>) {
         *lock(&self.config.started_from) = file;
+    }
+
+    /// From here on a profile taken by a reload or a dashboard leaves `config.yaml` as it is.
+    pub fn keep_working_profile(&self) {
+        self.config.keep_working();
     }
 
     /// Before the core has a home, nodes are only parsed: the files they name are relative to it.

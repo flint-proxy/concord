@@ -136,6 +136,13 @@ impl Control {
         })
     }
 
+    /// `false` when nothing was downloaded.
+    pub async fn download_dashboard(&self, only_missing: bool) -> Result<bool, ApiError> {
+        let done = self.engine.download_dashboard(only_missing).await;
+        done.map(|done| done == concord_engine::Dashboard::Installed)
+            .map_err(core_error)
+    }
+
     /// The kinds of geo database, in the order an update of them all takes.
     pub fn geo_kinds() -> [&'static str; 3] {
         concord_engine::Engine::geo_kinds()

@@ -63,6 +63,7 @@ const SAMPLES: &[(&str, &str)] = &[
     ),
     ("external-ui", "external-ui: dashboard"),
     ("external-ui-name", "external-ui-name: zashboard"),
+    ("external-ui-url", "external-ui-url: https://a.test/ui.zip"),
     ("proxies", "proxies: [{name: a, type: direct}]"),
     (
         "proxy-groups",

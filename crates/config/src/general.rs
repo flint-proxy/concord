@@ -112,6 +112,7 @@ pub struct General {
     pub external_controller_cors: ControllerCors,
     pub external_ui: String,
     pub external_ui_name: String,
+    pub external_ui_url: String,
     pub memory_watchdog: bool,
     pub memory_limit: u64,
     pub memory_safety_margin: u64,
@@ -143,6 +144,7 @@ impl Default for General {
             external_controller_cors: ControllerCors::default(),
             external_ui: String::new(),
             external_ui_name: String::new(),
+            external_ui_url: DEFAULT_UI_URL.to_owned(),
             memory_watchdog: false,
             memory_limit: 0,
             memory_safety_margin: 0,
@@ -150,6 +152,10 @@ impl Default for General {
         }
     }
 }
+
+/// mihomo's `external-ui-url` default (`config/config.go`, `DefaultRawConfig`).
+const DEFAULT_UI_URL: &str =
+    "https://github.com/MetaCubeX/metacubexd/archive/refs/heads/gh-pages.zip";
 
 /// Never refuses the profile: these count only when the core owns it, and a host's profile
 /// loads whatever they hold.
@@ -239,6 +245,10 @@ impl General {
         general.secret = f.string("secret")?;
         general.external_ui = text_or_skipped(&mut f, "external-ui");
         general.external_ui_name = text_or_skipped(&mut f, "external-ui-name");
+        let url = text_or_skipped(&mut f, "external-ui-url");
+        if !url.is_empty() {
+            general.external_ui_url = url;
+        }
         general.memory_watchdog = f.boolean("memory-watchdog")?;
         general.memory_limit = f.loose("memory-limit", 0)?;
         general.memory_safety_margin = f.loose("memory-safety-margin", 0)?;
