@@ -299,7 +299,7 @@ fake-IP flush and geo updates. A provider a dashboard updates shows its new node
 
 `events.watch` sends one `resourceUpdate` per step of every fetch of a proxy provider, a rule provider or a geo
 database, whatever started it: a provider's first load, a retry after a failure, its interval, its file changing,
-`provider.update`, `provider.sideLoad`, `geo.update`, the automatic geo update, a geo database a profile needs and
+`provider.update`, `provider.sideLoad`, `geo.update`, `geo.updateUsed`, the automatic geo update, a geo database a profile needs and
 lacks, and the same requests from a dashboard. Each fetch is `updating`, then `updated` (the content in force
 changed), `unchanged` (fetched, and the same), or `failed` with `error`. A geo database is named `MMDB`, `ASN` or
 `GEOSITE`. Every step of a provider's first load waits until the `config.apply` that made it has finished, so a
@@ -307,6 +307,10 @@ host that reads `provider.list` on it finds the provider; on the connection it m
 apply's answer. A fetch cut short by a newer apply or by shutdown ends with `failed` and the error `superseded`, so
 every `updating` has an end. There is no switch: these come hours apart, and none carries a `seq`, because a host
 reads them again rather than writes them back.
+
+`geo.update` starts an update of one database and answers at once. `geo.updateUsed` updates every database in use, at
+the same time, joins an update already running, and answers when the last one has ended, with one result for each. A
+download may take 90 seconds and the install comes after it, so a host waits longer than that for the answer.
 
 `core.lastWarnings` follows the proxy providers: an apply answers with the warnings of the nodes in its inline
 payloads and fallbacks, and those of a file or HTTP provider's content appear once it has loaded, replace the ones

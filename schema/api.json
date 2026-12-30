@@ -396,6 +396,17 @@
       }
     },
     {
+      "name": "geo.updateUsed",
+      "kind": "unary",
+      "exec": "concurrent",
+      "params": {
+        "$ref": "#/$defs/Empty"
+      },
+      "result": {
+        "$ref": "#/$defs/GeoUpdateList"
+      }
+    },
+    {
       "name": "traffic.watch",
       "kind": "stream",
       "exec": "inline",
@@ -4215,6 +4226,49 @@
       },
       "required": [
         "type"
+      ]
+    },
+    "GeoUpdateList": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GeoUpdateResult"
+          }
+        }
+      },
+      "required": [
+        "files"
+      ],
+      "description": "One result for each database in use; empty when none is."
+    },
+    "GeoUpdateResult": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "`MMDB`, `ASN` or `GEOSITE`."
+        },
+        "file": {
+          "type": "string",
+          "description": "The name of the file in the home directory."
+        },
+        "updated": {
+          "type": "boolean",
+          "description": "False when the download was the same as the file, or failed."
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "file",
+        "updated"
       ]
     },
     "TrafficWatchParams": {

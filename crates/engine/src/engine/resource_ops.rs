@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use concord_common::Refresh;
 use concord_platform::HomeDir;
 use concord_rules::geo::GeoFile;
 
@@ -9,7 +10,7 @@ use super::{Engine, NOT_INITIALIZED};
 use crate::error::Failure;
 use crate::ops::{self, RuleSetSource};
 use crate::resources;
-use crate::views::RuleSetInfo;
+use crate::views::{GeoUpdateOutcome, RuleSetInfo};
 
 impl Engine {
     /// What a provider that declares neither behavior nor format would read the source as.
@@ -81,10 +82,37 @@ impl Engine {
     pub fn geo_update_outcome(
         &self,
         kind: &str,
-    ) -> Result<impl Future<Output = Result<(), Failure>> + Send + 'static, Failure> {
+    ) -> Result<impl Future<Output = Result<Refresh, Failure>> + Send + 'static, Failure> {
         let file = GeoFile::from_kind(kind).ok_or_else(|| Failure::UnknownGeo(kind.to_string()))?;
         let fetcher = self.resources.fetcher().clone();
         Ok(self.resources.geo().update_or_join(file, fetcher))
+    }
+
+    /// Updates every database in use, all at once, and resolves with how each ended.
+    pub async fn geo_update_used(&self) -> Vec<GeoUpdateOutcome> {
+        let geo = self.resources.geo();
+        let started: Vec<_> = GeoFile::ALL
+            .into_iter()
+            .filter(|&file| geo.store.in_use(file))
+            .map(|file| {
+                let fetcher = self.resources.fetcher().clone();
+                (file, geo.update_or_join(file, fetcher))
+            })
+            .collect();
+        let mut outcomes = Vec::with_capacity(started.len());
+        for (file, ended) in started {
+            let outcome = ended.await;
+            let path = geo.store.path(file);
+            outcomes.push(GeoUpdateOutcome {
+                kind: file.kind(),
+                file: path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                outcome,
+            });
+        }
+        outcomes
     }
 
     pub fn geo_update(self: &Arc<Self>, kind: &str) -> Result<(), Failure> {

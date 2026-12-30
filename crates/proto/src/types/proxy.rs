@@ -275,6 +275,23 @@ dto! {
         #[serde(rename = "type")]
         pub kind: String,
     }
+
+    pub struct GeoUpdateResult {
+        /// `MMDB`, `ASN` or `GEOSITE`.
+        #[serde(rename = "type")]
+        pub kind: String,
+        /// The name of the file in the home directory.
+        pub file: String,
+        /// False when the download was the same as the file, or failed.
+        pub updated: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub error: Option<String>,
+    }
+
+    /// One result for each database in use; empty when none is.
+    pub struct GeoUpdateList {
+        pub files: Vec<GeoUpdateResult>,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

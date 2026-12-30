@@ -1,6 +1,7 @@
 use std::sync::{Arc, Weak};
 use std::time::SystemTime;
 
+use concord_common::Refresh;
 pub use concord_common::{GeneralView, TunView};
 pub use concord_config::Warning as WarningView;
 use concord_config::tun::TunConfig;
@@ -9,6 +10,8 @@ use concord_group::Outbounds;
 pub use concord_group::{SubscriptionInfo, VehicleType};
 use concord_rules::{Behavior, Format};
 use concord_tun::{Congestion, TunDevice};
+
+use crate::error::Failure;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MemoryStats {
@@ -91,6 +94,14 @@ pub struct ValidationIssue {
 pub struct RuleSetInfo {
     pub behavior: &'static str,
     pub format: &'static str,
+}
+
+/// How the update of one geo database in use ended.
+#[derive(Debug)]
+pub struct GeoUpdateOutcome {
+    pub kind: &'static str,
+    pub file: String,
+    pub outcome: Result<Refresh, Failure>,
 }
 
 /// A config may give one name to a provider of each kind.
