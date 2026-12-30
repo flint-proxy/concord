@@ -188,6 +188,7 @@ impl Engine {
         let asked = concord_tun::AUTO_REDIRECT && applied.tun.enable && applied.tun.auto_redirect;
         let options = TunOptions {
             auto_redirect: desired.redirect.clone().unwrap_or_default(),
+            wintun_dir: self.wintun_dir.get().cloned(),
             ..options_of(
                 &desired.config,
                 desired.inet4,

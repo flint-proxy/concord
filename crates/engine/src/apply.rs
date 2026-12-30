@@ -684,6 +684,25 @@ async fn build_dns(
     Ok((dns, upstreams))
 }
 
+/// What the nodes of a config are built with.
+pub(crate) fn node_ctx(
+    env: &BuildEnv,
+    home: &Arc<HomeDir>,
+    outside_mesh: Arc<dyn concord_common::HostResolver>,
+    trust: &Arc<TrustStore>,
+) -> BuildCtx {
+    let clock = env.clock.clone();
+    let mut ctx = BuildCtx::new(trust.clone(), env.proxy_tasks.tasks())
+        .with_home(home.clone())
+        .with_outside_mesh(outside_mesh)
+        .with_clock(Arc::new(move || clock.now()));
+    ctx.loopback = env.loopback.clone();
+    ctx.quic_windows = env.host.resources.quic_windows;
+    ctx.h2_windows = env.host.resources.h2_windows;
+    ctx.tcp_buffers = env.host.resources.tcp_buffers;
+    ctx
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "inputs for building an isolated outbound snapshot"
@@ -700,15 +719,7 @@ async fn build_outbounds(
     mesh_outbound: Option<Arc<dyn concord_common::Outbound>>,
     default_url: concord_common::TestUrl,
 ) -> Result<(Profile, Arc<Outbounds>), ApplyError> {
-    let clock = env.clock.clone();
-    let mut ctx = BuildCtx::new(trust.clone(), env.proxy_tasks.tasks())
-        .with_home(home.clone())
-        .with_outside_mesh(outside_mesh)
-        .with_clock(Arc::new(move || clock.now()));
-    ctx.loopback = env.loopback.clone();
-    ctx.quic_windows = env.host.resources.quic_windows;
-    ctx.h2_windows = env.host.resources.h2_windows;
-    ctx.tcp_buffers = env.host.resources.tcp_buffers;
+    let ctx = node_ctx(env, home, outside_mesh, trust);
     let extra_builtins: Vec<_> = mesh_outbound.into_iter().collect();
     let has_smart = profile
         .groups

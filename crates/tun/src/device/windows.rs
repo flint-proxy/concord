@@ -70,7 +70,8 @@ pub(super) unsafe extern "C" fn wintun_log(level: i32, _timestamp: u64, message:
 pub(super) fn wintun_path(options: &TunOptions) -> io::Result<String> {
     let path = match &options.wintun_path {
         Some(path) => path.clone(),
-        None => crate::wintun::install().map_err(|err| in_step("write wintun.dll", err))?,
+        None => crate::wintun::install(options.wintun_dir.as_deref())
+            .map_err(|err| in_step("write wintun.dll", err))?,
     };
     Ok(path.to_string_lossy().into_owned())
 }
