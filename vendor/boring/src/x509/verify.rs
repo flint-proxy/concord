@@ -175,7 +175,9 @@ impl X509VerifyParamRef {
     /// Set the verification time, where time is of type time_t, traditionaly defined as seconds since the epoch
     #[corresponds(X509_VERIFY_PARAM_set_time)]
     pub fn set_time(&mut self, time: time_t) {
-        unsafe { ffi::X509_VERIFY_PARAM_set_time(self.as_ptr(), time) }
+        // Concord: `libc::time_t` is 32 bits on 32-bit musl, whose C `time_t` is 64.
+        #[allow(clippy::useless_conversion)]
+        unsafe { ffi::X509_VERIFY_PARAM_set_time(self.as_ptr(), time.into()) }
     }
 
     /// Set the verification depth

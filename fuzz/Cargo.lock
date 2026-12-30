@@ -2224,6 +2224,7 @@ dependencies = [
  "libc",
  "nix",
  "parking_lot 0.12.5",
+ "portable-atomic",
  "rand 0.10.4",
  "socket2",
  "thiserror 1.0.69",

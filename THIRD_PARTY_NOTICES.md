@@ -94,6 +94,7 @@ These crates.io releases are copied into `vendor/` with changes and replace the 
 | mio | 1.2.4 | MIT |
 | quinn | 0.11.12 | MIT OR Apache-2.0 |
 | quinn-proto | 0.11.19 | MIT OR Apache-2.0 |
+| rquickjs-core | 0.15.0 | MIT |
 | rustls | 0.23.46 | Apache-2.0 OR ISC OR MIT |
 | shadowsocks | 1.25.0 | MIT |
 | ts_tunnel | 0.8.1 | BSD-3-Clause |

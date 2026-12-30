@@ -22,7 +22,9 @@ use mock_instant::thread_local::Instant;
 use rand::TryRng;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicU64, Ordering};
+// Concord: see `crate::atomic`.
+use crate::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 #[cfg(not(feature = "mock_instant"))]
