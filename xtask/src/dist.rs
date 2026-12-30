@@ -14,12 +14,15 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 const MANIFEST: &str = "dist.json";
-const USAGE: &str = "usage: xtask dist --target <triple> --out <dir> \
+const USAGE: &str = "usage: xtask dist --target <triple> --out <dir> [--host desktop|flint] \
      [--macos-info-plist <file>] [--remap <dir>=<name>]...";
+/// The first is taken unless `--host` names another.
+const DESKTOP: [&str; 2] = ["desktop", "flint"];
 
 #[derive(Debug)]
 struct Options {
     target: String,
+    host: Option<String>,
     out: PathBuf,
     plist: Option<PathBuf>,
     remaps: Vec<(PathBuf, String)>,
@@ -54,11 +57,13 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
     let absolute =
         |path: String| std::path::absolute(&path).map_err(|err| format!("{path}: {err}"));
     let (mut target, mut out, mut plist, mut remaps) = (None, None, None, Vec::new());
+    let mut host = None;
     let mut args = args.into_iter();
     while let Some(flag) = args.next() {
         let value = args.next().ok_or(USAGE)?;
         match flag.as_str() {
             "--target" => target = Some(value),
+            "--host" => host = Some(value),
             "--out" => out = Some(absolute(value)?),
             "--macos-info-plist" => plist = Some(absolute(value)?),
             "--remap" => {
@@ -77,6 +82,7 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
     }
     Ok(Options {
         target: target.ok_or(USAGE)?,
+        host,
         out: out.ok_or(USAGE)?,
         plist,
         remaps,
@@ -84,7 +90,7 @@ fn parse(args: Vec<String>) -> Result<Options, String> {
 }
 
 fn build(workspace: &Path, options: &Options) -> Result<Built, String> {
-    let package = package(&options.target)?;
+    let package = package(&options.target, options.host.as_deref())?;
     let deployment =
         environment::deployment_target(&options.target, |name| std::env::var(name).ok());
     let deployment = deployment.as_deref();
@@ -134,19 +140,28 @@ fn build(workspace: &Path, options: &Options) -> Result<Built, String> {
 }
 
 /// The package under `bins` a host of `target` takes.
-fn package(target: &str) -> Result<&'static str, String> {
-    const DESKTOP: [&str; 4] = ["-apple-darwin", "-pc-windows-", "-linux-gnu", "-linux-musl"];
-    if target.contains("-linux-android") {
-        Ok("android")
+fn package(target: &str, host: Option<&str>) -> Result<&'static str, String> {
+    const SYSTEMS: [&str; 4] = ["-apple-darwin", "-pc-windows-", "-linux-gnu", "-linux-musl"];
+    let packages: &[&str] = if target.contains("-linux-android") {
+        &["android"]
     } else if target.ends_with("-linux-ohos") {
-        Ok("ohos")
+        &["ohos"]
     } else if target.ends_with("-apple-ios") || target.ends_with("-apple-ios-sim") {
-        Ok("ios")
-    } else if DESKTOP.iter().any(|system| target.contains(system)) {
-        Ok("desktop")
+        &["ios"]
+    } else if SYSTEMS.iter().any(|system| target.contains(system)) {
+        &DESKTOP
     } else {
-        Err(format!("no core is released for {target}"))
-    }
+        &[]
+    };
+    let mut packages = packages.iter().copied();
+    let package = match host {
+        None => packages.next(),
+        Some(host) => packages.find(|package| *package == host),
+    };
+    package.ok_or_else(|| match host {
+        None => format!("no core is released for {target}"),
+        Some(host) => format!("no core is released for {host} on {target}"),
+    })
 }
 
 fn build_command(

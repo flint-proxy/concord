@@ -32,6 +32,7 @@ members = [
     "crates/embed",
     "crates/test-support",
     "bins/desktop",
+    "bins/flint",
     "bins/android",
     "bins/ios",
     "bins/ohos",

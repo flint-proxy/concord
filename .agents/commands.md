@@ -15,11 +15,12 @@ need (size, speed, a bench). A host takes a release build, Android's `libconcord
 ### Release Builds For A Host
 
 ```sh
-cargo run --locked --target <host triple> -p xtask -- dist --target <triple> --out <dir>
+cargo run --locked --target <host triple> -p xtask -- dist --target <triple> --out <dir> [--host flint]
 ```
 
 builds the core for `<triple>` in the release profile (the desktop executable, Android's `libconcord.so`, HarmonyOS's
-`libconcord_ohos.so` or iOS's `libconcord_ios.a`; a target of no host is refused) and puts it in `<dir>` with
+`libconcord_ohos.so` or iOS's `libconcord_ios.a`; a target of no host is refused, and `--host flint`
+takes `bins/flint` in place of the desktop executable) and puts it in `<dir>` with
 `dist.json`: the target, the core's version, its file's name and SHA-256, and the files and directories to watch: what
 the build read, plus the cargo configuration from the workspace up and in `$CARGO_HOME` and the manifest of every local
 package, with a file outside the workspace (a path dependency kept elsewhere) listed by its absolute name; a directory

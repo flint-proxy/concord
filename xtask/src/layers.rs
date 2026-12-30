@@ -242,6 +242,7 @@ const LAYERS: &[(&str, Opt, &[&str])] = &[
 
 const BINS: &[&str] = &[
     "concord-desktop",
+    "concord-flint",
     "concord-android",
     "concord-ios",
     "concord-ohos",
