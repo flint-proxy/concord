@@ -40,6 +40,7 @@ struct Rig {
 /// The home's `config.yaml`, applied whole.
 fn whole(home: &std::path::Path) -> ConfigApplyParams {
     ConfigApplyParams {
+        keep_on_reject: false,
         source: ApplySource::Whole {
             sha256: None,
             path: home.join("config.yaml").to_str().unwrap().into(),
@@ -99,6 +100,7 @@ impl Rig {
         };
         self.control
             .config_apply(ConfigApplyParams {
+                keep_on_reject: false,
                 source,
                 generation: None,
             })
@@ -427,6 +429,7 @@ async fn an_apply_leaves_a_config_that_loads_alone() {
 
     rig.control
         .config_apply(ConfigApplyParams {
+            keep_on_reject: false,
             source: ApplySource::Whole {
                 sha256: None,
                 path: rig.profile("profile.yaml").path,
@@ -457,6 +460,7 @@ async fn an_apply_leaves_a_config_that_loads_alone() {
         .await
         .unwrap();
     let replay = ConfigApplyParams {
+        keep_on_reject: false,
         source: ApplySource::Replay(ReplaySource::default()),
         generation: None,
     };
@@ -1544,6 +1548,7 @@ async fn an_apply_hands_the_host_settings_to_a_core_nobody_patched() {
     let fell_back = rig
         .control
         .config_apply(ConfigApplyParams {
+            keep_on_reject: false,
             source: ApplySource::Whole {
                 sha256: None,
                 path: profile.to_str().unwrap().to_string(),
@@ -3108,6 +3113,33 @@ async fn a_delay_run_reports_each_proxy_then_done_and_stops_when_dropped() {
         closed.load(Ordering::SeqCst),
         "the test kept running after the stream was dropped"
     );
+    rig.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_run_of_groups_tells_of_their_members_then_done() {
+    let rig = Rig::new().await;
+    rig.write_config(
+        "proxy-groups:\n  - {name: G, type: select, proxies: [REJECT, IN]}\n  - {name: IN, type: select, proxies: [REJECT]}\nrules:\n  - MATCH,G\n",
+    );
+    rig.apply().await.unwrap();
+    let run = |groups: Value| {
+        let params = json!({"groups": groups, "url": "http://127.0.0.1:1/x", "timeout": 1000});
+        rig.control
+            .delay_run_groups(serde_json::from_value(params).unwrap())
+    };
+    let mut events = run(json!(["G", "nobody"])).await.unwrap().events;
+    let mut seen = std::collections::BTreeMap::new();
+    while let DelayRunEvent::Result { name, value, url } = next(&mut events).await {
+        assert_eq!(url, "http://127.0.0.1:1/x");
+        seen.insert(name, value);
+    }
+    let expected = [("IN", -2), ("REJECT", -2)].map(|(name, value)| (name.to_owned(), value));
+    assert_eq!(seen, expected.into());
+    assert!(events.next().await.is_none());
+
+    let mut events = run(json!([])).await.unwrap().events;
+    assert!(matches!(next(&mut events).await, DelayRunEvent::Done));
     rig.finish().await;
 }
 

@@ -55,6 +55,7 @@ impl Rig {
         let applied = rig
             .control
             .config_apply(ConfigApplyParams {
+                keep_on_reject: false,
                 source: ApplySource::Whole {
                     sha256: None,
                     path: rig.home().join("config.yaml").to_str().unwrap().into(),

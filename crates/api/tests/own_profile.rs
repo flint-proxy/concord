@@ -76,6 +76,7 @@ async fn a_core_on_its_own_listens_where_the_config_in_force_says() {
     };
     control
         .config_apply(ConfigApplyParams {
+            keep_on_reject: false,
             source,
             generation: None,
         })
@@ -103,6 +104,7 @@ async fn a_whole_profile_on_its_own_is_kept_as_it_was_written() {
         SOURCE.replace("  - {name: a", "  - &a {name: a")
     );
     let whole = |path: &std::path::Path| ConfigApplyParams {
+        keep_on_reject: false,
         source: ApplySource::Whole {
             sha256: None,
             path: path.to_str().unwrap().to_string(),

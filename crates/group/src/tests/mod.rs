@@ -4,6 +4,7 @@ mod delays;
 mod dialing;
 mod etag;
 mod groups;
+mod grouptests;
 mod idle;
 mod providers;
 mod public_suffix;

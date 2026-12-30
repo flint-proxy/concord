@@ -169,7 +169,10 @@ impl Builder<'_> {
 
         let shared = self.shared.clone();
         let checked_at = uses.iter().filter_map(|used| used.health_check_url());
-        let url = def.test_url(checked_at, &shared.default_url).clone();
+        let url = def.test_url(checked_at, &shared.default_url);
+        // `test_url` lends the default itself when nothing names one.
+        let names_url = !std::ptr::eq(url, &shared.default_url);
+        let url = url.clone();
         let expected = StatusRanges::parse(&def.expected_status).unwrap_or_default();
 
         let empty_fallback = self.empty_fallback(def)?;
@@ -214,6 +217,7 @@ impl Builder<'_> {
             name: Arc::from(def.name.as_str()),
             policy,
             url,
+            names_url,
             expected_text: def.expected_status.clone(),
             expected,
             disable_udp: def.disable_udp,

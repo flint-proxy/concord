@@ -41,8 +41,9 @@ pub struct GroupView {
 }
 
 impl GroupView {
-    /// Leaves out what a group of its kind has none of.
-    pub fn of_its_kind(mut self, default_url: &TestUrl) -> GroupView {
+    /// Leaves out what a group of its kind has none of; `names_url` is whether the config gives
+    /// its URL.
+    pub fn of_its_kind(mut self, names_url: bool) -> GroupView {
         match self.kind {
             GroupKind::LoadBalance => {
                 self.now = None;
@@ -52,7 +53,7 @@ impl GroupView {
             GroupKind::Select => {
                 self.expected_status = None;
                 self.fixed = None;
-                if self.test_url == **default_url {
+                if !names_url {
                     self.test_url.clear();
                 }
             }
@@ -367,6 +368,6 @@ impl<'a> Table<'a> {
             icon: def.icon.clone(),
             empty_fallback,
         };
-        Ok(view.of_its_kind(options.default_url))
+        Ok(view.of_its_kind(!std::ptr::eq(url, options.default_url)))
     }
 }

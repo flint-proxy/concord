@@ -40,7 +40,7 @@ impl Outbounds {
             icon: group.icon().to_string(),
             empty_fallback: group.empty_fallback().name().clone(),
         };
-        view.of_its_kind(&self.shared.default_url)
+        view.of_its_kind(group.names_url())
     }
 
     fn own_leaves(&self) -> impl Iterator<Item = &Arc<Leaf>> {

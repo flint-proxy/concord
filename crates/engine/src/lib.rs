@@ -36,8 +36,8 @@ pub use concord_config::mesh::inbound_table;
 pub use concord_config::net::IpCidr;
 pub use concord_dns::{QueryError, QueryView, QuestionView, RecordView};
 pub use concord_group::{
-    DelayRecord, DelayTarget, GroupView, HealthSnapshot, NodeStateView, NodeView, ProxyView,
-    ProxyViews, SelectError, StatusRanges, UrlHealth,
+    DelayRecord, DelayTarget, GroupTests, GroupView, HealthSnapshot, NodeStateView, NodeView,
+    ProxyView, ProxyViews, SelectError, StatusRanges, UrlHealth,
 };
 pub use concord_net::file_server::ServedDir;
 pub use concord_platform::{CallerScope, HomeDir};

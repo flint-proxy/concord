@@ -47,6 +47,7 @@ fn unsavable(home: &Path) -> ConfigApplyParams {
     std::fs::write(&profile, "rules:\n  - MATCH,DIRECT\n").unwrap();
     std::fs::create_dir(home.join("accepted.json")).unwrap();
     ConfigApplyParams {
+        keep_on_reject: false,
         source: ApplySource::Whole {
             sha256: None,
             path: profile.to_str().unwrap().to_string(),
@@ -64,6 +65,7 @@ fn whole(home: &Path) -> ConfigApplyParams {
 /// The home's `config.yaml`, applied whole with `setup`.
 fn whole_with(home: &Path, setup: ApplySetup) -> ConfigApplyParams {
     ConfigApplyParams {
+        keep_on_reject: false,
         source: ApplySource::Whole {
             sha256: None,
             path: home.join("config.yaml").to_str().unwrap().to_string(),
@@ -301,6 +303,7 @@ async fn config_fence_and_generation_enforce_monotonic_order() {
     let config_path = home.path().join("config.yaml");
     std::fs::write(&config_path, "mixed-port: 0\nrules:\n  - MATCH,DIRECT\n").unwrap();
     let whole = |generation| ConfigApplyParams {
+        keep_on_reject: false,
         source: ApplySource::Whole {
             path: config_path.to_string_lossy().into_owned(),
             sha256: None,

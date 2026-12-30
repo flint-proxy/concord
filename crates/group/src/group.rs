@@ -110,6 +110,8 @@ pub(crate) struct GroupParts {
     pub name: Arc<str>,
     pub policy: Policy,
     pub url: TestUrl,
+    /// The config gives `url`, in the group or in a provider it uses.
+    pub names_url: bool,
     pub expected_text: String,
     pub expected: StatusRanges,
     pub disable_udp: bool,
@@ -268,6 +270,10 @@ impl Group {
 
     pub fn url(&self) -> &TestUrl {
         &self.parts.url
+    }
+
+    pub(crate) fn names_url(&self) -> bool {
+        self.parts.names_url
     }
 
     pub fn expected_text(&self) -> &str {
@@ -678,6 +684,21 @@ impl Group {
         let chosen = keep.cloned().unwrap_or(fast);
         *previous = Some(chosen.clone());
         chosen
+    }
+
+    /// Makes `node`, the fastest of a test a person asked for, what a url-test group uses, though
+    /// the tolerance would keep the one before it. A manual pick stays.
+    pub(crate) fn seat(&self, node: &Node) {
+        let shared = &self.parts.shared;
+        {
+            let mut state = lock(&self.fast);
+            if shared.selections.get(&self.parts.name).is_some() {
+                return;
+            }
+            state.node = Some(node.clone());
+            state.cached = None;
+        }
+        shared.request_refresh();
     }
 
     /// The name the host shows as the current pick; empty for load balancing.

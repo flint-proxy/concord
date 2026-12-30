@@ -144,6 +144,11 @@ dto! {
         /// Optional monotonic config generation enforced atomically with `config.fence`.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub generation: Option<u64>,
+        /// A rejected profile leaves the config in force running, as mihomo does, and the error
+        /// has no `fellBack`. Default false: the built-in config, which refuses every connection,
+        /// takes its place. Without a config in force a rejected profile always gets that one.
+        #[serde(default)]
+        pub keep_on_reject: bool,
     }
 
     /// What an apply of a host's own profile takes besides the profile.

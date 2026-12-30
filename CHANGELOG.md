@@ -12,7 +12,7 @@
   saved from a recipe.
 - `profile.clearEffect` is gone. Hosts that keep files in `profiles/providers/<id>` under Concord's home delete them
   themselves.
-- `profile.inspect`, `convert.subscription`, `ruleSet.compile`, `delay.run` and `provider.healthCheck` are gone. Use
+- `profile.inspect`, `convert.subscription`, `ruleSet.compile` and `provider.healthCheck` are gone. Use
   `ruleSet.inspect` to learn what a rule set holds and `delay.test` to test a proxy. The Clash API still tests groups and
   proxy providers.
 - `mesh.setExitNode` is gone. Set `exit-node` under `mesh.tailscale` and apply the config again.
@@ -68,6 +68,12 @@
 
 ### Features
 
+- `delay.runGroups` tests whole groups for a person watching: every member at its group's own URL and expected status,
+  the groups inside first, each result as it comes. An unpinned `url-test` group then takes its fastest member, whatever
+  the tolerance.
+- `config.apply` takes `keepOnReject`: a rejected profile leaves the config in force running, as mihomo does, instead of
+  the built-in config that refuses every connection.
+- `geo.updateUsed` updates the geo databases the running config reads and answers how each ended.
 - `smart` groups move a site only when connections through its member wait clearly longer than through another, judge
   HTTP/3 apart from TCP, give up sooner on a member that does not answer, and keep what they learned for each network
   in `smart.cache` across restarts.

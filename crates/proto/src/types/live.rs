@@ -588,7 +588,9 @@ pub enum CoreEvent {
     },
 }
 
-/// One entry of `delay.run`: a result for each proxy, then `done`.
+/// One entry of `delay.run`: a result for each proxy, then `done`. `delay.runGroups` gives each
+/// member of a group as its test ends and all of them again once the group is done, and with a group
+/// inside, the node its pick leads to; the last result of a name and URL stands.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum DelayRunEvent {
