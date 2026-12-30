@@ -148,6 +148,7 @@ macro_rules! with_methods {
 
             { kind: unary, fun: delay_test, name: "delay.test", exec: Concurrent, params: $crate::types::DelayTestParams, result: $crate::types::DelayResult, event: (), policy: None, cap: None }
             { kind: stream, fun: delay_run, name: "delay.run", exec: Inline, params: $crate::types::DelayRunParams, result: $crate::types::Empty, event: $crate::types::DelayRunEvent, policy: Resync, cap: None }
+            { kind: stream, fun: delay_run_groups, name: "delay.runGroups", exec: Inline, params: $crate::types::DelayRunGroupsParams, result: $crate::types::Empty, event: $crate::types::DelayRunEvent, policy: Resync, cap: None }
 
             { kind: unary, fun: validate_proxies, name: "validate.proxies", exec: Concurrent, params: $crate::types::ValidateProxiesParams, result: $crate::types::IssueList, event: (), policy: None, cap: None }
             { kind: unary, fun: validate_filters, name: "validate.filters", exec: Concurrent, params: $crate::types::ValidateFiltersParams, result: $crate::types::IssueList, event: (), policy: None, cap: None }

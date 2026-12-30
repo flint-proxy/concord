@@ -35,6 +35,8 @@ pub(super) struct Base<'a> {
     pub(super) selections: &'a Arc<SelectionStore>,
     pub(super) options: &'a CoreOptions,
     pub(super) previous: Option<&'a Applied>,
+    /// The host asked for the config in force to outlive a rejected profile.
+    pub(super) keep_on_reject: bool,
 }
 
 /// Where a candidate's profile comes from.
@@ -46,8 +48,8 @@ pub(super) enum Input {
 
 impl Engine {
     /// Reads and builds the request's profile in `home`, with `patch` set over it. A core that
-    /// owns its profile keeps the config it runs over a rejected one, as mihomo does; a host, or
-    /// a core running nothing, gets the built-in default.
+    /// owns its profile, or whose host asks for it, keeps the config it runs over a rejected one,
+    /// as mihomo does; any other host, or a core running nothing, gets the built-in default.
     pub(super) async fn candidate(
         &self,
         home: &Arc<HomeDir>,
@@ -55,7 +57,8 @@ impl Engine {
         ports: &peer_ports::Source<'_>,
         base: Base<'_>,
     ) -> Result<Candidate, Failure> {
-        let keep_running = base.standalone && base.previous.is_some();
+        crate::oom::release_shared_pools();
+        let keep_running = (base.standalone || base.keep_on_reject) && base.previous.is_some();
         let source = match input {
             Input::Profile(source) => *source,
             Input::Default(reason) => {

@@ -233,6 +233,57 @@ async fn a_rejected_profile_falls_back_and_its_replay_runs_the_fallback_without_
 }
 
 #[tokio::test]
+async fn a_host_that_asks_for_it_keeps_its_config_over_a_rejected_profile() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let first = core(home).await;
+    let keeping = |file: String, generation: u64| {
+        let source = json!({"whole": {"path": file}});
+        params(json!({"source": source, "generation": generation, "keepOnReject": true}))
+    };
+
+    // Nothing runs yet, so there is nothing to keep.
+    let refused = first
+        .config_apply(keeping(host_file(home, BROKEN), 1))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(refused.data, ErrorData::Rejected { fell_back, .. } if fell_back == Some(true)),
+        "{refused:?}"
+    );
+
+    first
+        .config_apply(keeping(host_file(home, PROFILE), 2))
+        .await
+        .unwrap();
+    let pick = json!({"group": "G", "proxy": "REJECT"});
+    let picked = first.proxy_select(serde_json::from_value(pick).unwrap());
+    picked.await.unwrap();
+    let saved = std::fs::read(home.join(HEADER)).unwrap();
+    for file in [
+        host_file(home, BROKEN),
+        host_file(home, "proxies: ["),
+        home.join("absent.yaml").to_str().unwrap().to_owned(),
+    ] {
+        let refused = first.config_apply(keeping(file, 3)).await.unwrap_err();
+        assert!(
+            !matches!(refused.data, ErrorData::Rejected { fell_back, .. } if fell_back == Some(true)),
+            "{refused:?}"
+        );
+        assert_ne!(general(&first).await["fellBack"], true);
+        assert_eq!(now(&first, "G").await.as_deref(), Some("REJECT"));
+        assert_eq!(std::fs::read(home.join(HEADER)).unwrap(), saved);
+    }
+
+    // What was refused did not use up its number.
+    first
+        .config_apply(keeping(host_file(home, PROFILE), 3))
+        .await
+        .unwrap();
+    first.shutdown().await;
+}
+
+#[tokio::test]
 async fn an_asked_for_fallback_succeeds_and_is_replayed() {
     let dir = tempfile::tempdir().unwrap();
     let first = core(dir.path()).await;

@@ -257,6 +257,7 @@ impl Rig {
             .config_apply_as(
                 Origin::Host,
                 ConfigApplyParams {
+                    keep_on_reject: false,
                     source,
                     generation: None,
                 },

@@ -24,6 +24,13 @@ pub enum Reload {
     Started,
 }
 
+/// What stays of the config in force over the one applied.
+struct Kept {
+    listener_settings: bool,
+    /// All of it, when the profile is rejected.
+    config: bool,
+}
+
 fn credentials(lines: Vec<String>) -> Result<Vec<Credential>, ApiError> {
     let users: Option<_> = lines.iter().map(|line| Credential::parse(line)).collect();
     users.ok_or_else(|| ApiError::invalid_field("authentication", "a line is not `user:password`"))
@@ -125,7 +132,11 @@ impl Control {
             failure => core_error(failure),
         };
         let params = ApplySetup::default();
-        self.config_apply_with(ticket, origin, source, params, None, profile_error, !force)
+        let kept = Kept {
+            listener_settings: !force,
+            config: false,
+        };
+        self.config_apply_with(ticket, origin, source, params, None, profile_error, kept)
             .await
     }
 
@@ -179,7 +190,11 @@ impl Control {
                 (ProfileSource::Replay { legacy }, setup)
             }
         };
-        self.config_apply_with(ticket, origin, source, setup, generation, core_error, false)
+        let kept = Kept {
+            listener_settings: false,
+            config: params.keep_on_reject,
+        };
+        self.config_apply_with(ticket, origin, source, setup, generation, core_error, kept)
             .await
     }
 
@@ -192,7 +207,7 @@ impl Control {
         params: ApplySetup,
         generation: Option<u64>,
         error: impl FnOnce(Failure) -> ApiError,
-        keep_listener_settings: bool,
+        kept: Kept,
     ) -> Result<ConfigApplyResult, ApiError> {
         self.require_initialized()?;
         // The file a core was started from may be a pipe nobody writes to yet, and a host's apply
@@ -211,7 +226,8 @@ impl Control {
         let host_credential = host.host_credential.take();
         let admission = PeerAdmission {
             host_ports: self.host_peer_ports(params.tailscale_inbound)?,
-            keep_listener_settings,
+            keep_listener_settings: kept.listener_settings,
+            keep_on_reject: kept.config,
             host_controller: controller_patch(host),
             selection_seq: params.selection_seq,
             label: params.label,

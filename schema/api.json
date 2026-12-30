@@ -253,6 +253,23 @@
       }
     },
     {
+      "name": "delay.runGroups",
+      "kind": "stream",
+      "exec": "inline",
+      "params": {
+        "$ref": "#/$defs/DelayRunGroupsParams"
+      },
+      "snapshot": {
+        "$ref": "#/$defs/Empty"
+      },
+      "stream": {
+        "policy": "resync",
+        "event": {
+          "$ref": "#/$defs/DelayRunEvent"
+        }
+      }
+    },
+    {
       "name": "validate.proxies",
       "kind": "unary",
       "exec": "concurrent",
@@ -1973,6 +1990,11 @@
           "format": "uint64",
           "minimum": 0,
           "description": "Optional monotonic config generation enforced atomically with `config.fence`."
+        },
+        "keepOnReject": {
+          "type": "boolean",
+          "description": "A rejected profile leaves the config in force running, as mihomo does, and the error\nhas no `fellBack`. Default false: the built-in config, which refuses every connection,\ntakes its place. Without a config in force a rejected profile always gets that one.",
+          "default": false
         }
       },
       "required": [
@@ -3619,7 +3641,66 @@
           ]
         }
       ],
-      "description": "One entry of `delay.run`: a result for each proxy, then `done`."
+      "description": "One entry of `delay.run`: a result for each proxy, then `done`. `delay.runGroups` gives each\nmember of a group as its test ends and all of them again once the group is done, and with a group\ninside, the node its pick leads to; the last result of a name and URL stands."
+    },
+    "DelayRunGroupsParams": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Tested with the groups inside them; a name that is no group is left out."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "For a group whose config names no URL. Default: the `testUrl` option."
+        },
+        "timeout": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Milliseconds for each test, whatever the groups' own."
+        },
+        "credit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Batches the server may send before the next `$/credit`. Default 4. One with `n` 0 adds\nnone: it ends the `maxBatchMs` of the batch at hand, or of the next one."
+        },
+        "maxBatchMs": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How long a batch collects events after its first one. Default 16. A `connection.watch`\nsends sooner once its queue is half full."
+        },
+        "maxBatchBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "Size at which a batch is full, checked when `maxBatchMs` is over. Events already\nwaiting behind a full batch follow in the next one without that wait. Default 51200."
+        }
+      },
+      "required": [
+        "groups"
+      ],
+      "description": "Options every stream method accepts beside its own parameters."
     },
     "ValidateProxiesParams": {
       "type": "object",

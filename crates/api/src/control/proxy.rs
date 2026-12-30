@@ -188,6 +188,16 @@ impl Control {
         )
     }
 
+    pub(super) async fn delay_run_groups(
+        &self,
+        params: DelayRunGroupsParams,
+    ) -> Result<Subscription<Empty, DelayRunEvent>, ApiError> {
+        let url = params.url.unwrap_or_default();
+        let timeout = params.timeout.unwrap_or_default();
+        let events = streams::delay_run_groups(&self.engine, &params.groups, &url, timeout);
+        Ok(Subscription::new(None, events))
+    }
+
     pub(super) async fn probe_outbound_ip(
         &self,
         params: OutboundIpParams,

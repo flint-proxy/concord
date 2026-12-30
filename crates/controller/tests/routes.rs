@@ -46,6 +46,7 @@ fn whole(home: &std::path::Path) -> ConfigApplyParams {
 /// The home's `config.yaml`, applied whole with `setup`.
 fn whole_with(home: &std::path::Path, setup: ApplySetup) -> ConfigApplyParams {
     ConfigApplyParams {
+        keep_on_reject: false,
         source: ApplySource::Whole {
             sha256: None,
             path: home.join("config.yaml").to_str().unwrap().to_string(),
@@ -2466,6 +2467,7 @@ async fn a_core_on_its_own_opens_no_controller_on_its_first_apply() {
     };
     control
         .config_apply(ConfigApplyParams {
+            keep_on_reject: false,
             source,
             generation: None,
         })

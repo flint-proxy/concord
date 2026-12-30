@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use concord_common::{Change, Excerpt, Origin};
 use concord_group::{
-    DelayTarget, DelayTest, NodeStateView, NodeView, ProxyView, ProxyViews, SelectError,
-    SelectionStore, StatusRanges, TestUrl,
+    DelayTarget, DelayTest, GroupTests, NodeStateView, NodeView, ProxyView, ProxyViews,
+    SelectError, SelectionStore, StatusRanges, TestUrl,
 };
 use serde_json::Value;
 use tokio::sync::Mutex;
@@ -140,6 +140,26 @@ impl Engine {
             millis => Duration::from_millis(millis),
         };
         DelayTest::new(self.outbounds(), url, expected, timeout)
+    }
+
+    /// `None` while no config is in force.
+    pub fn prepare_group_tests(
+        &self,
+        groups: &[String],
+        url: &str,
+        timeout_ms: u64,
+    ) -> Option<GroupTests> {
+        let timeout = match timeout_ms {
+            0 => DEFAULT_DELAY_TIMEOUT,
+            millis => Duration::from_millis(millis),
+        };
+        let outbounds = self.outbounds()?;
+        Some(GroupTests::new(
+            outbounds,
+            groups,
+            TestUrl::new(url),
+            timeout,
+        ))
     }
 }
 
