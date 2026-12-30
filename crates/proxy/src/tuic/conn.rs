@@ -1,10 +1,11 @@
 use std::io;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use concord_common::serve::HANDSHAKE_TIMEOUT;
 use concord_common::session_slot::SessionSlot;
+use concord_common::sync::AtomicI64;
 use concord_common::{Address, DialCx, IdleConnections, Tasks};
 use concord_quic::{Inbox, QuicConn, Sessions, io_error};
 use tokio::task::JoinHandle;

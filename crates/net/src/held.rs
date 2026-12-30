@@ -1,7 +1,8 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use concord_common::RawSocket;
+use concord_common::sync::AtomicU64;
 use concord_platform::{Platform, Protection, SocketIdentity, with_same_socket};
 
 /// Sockets whose `protect` is owed: Android routes every socket of the VPN app into its VPN once

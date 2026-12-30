@@ -11,11 +11,12 @@ mod tests;
 
 use std::collections::HashMap;
 use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use concord_common::sync::AtomicU64;
 use concord_common::{Address, BoxStream, RouteStamp, Tasks};
 use concord_tls::TrustStore;
 use tokio::sync::Semaphore;

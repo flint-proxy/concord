@@ -2,7 +2,9 @@
 //! tables.
 
 use std::sync::Once;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
+
+use concord_common::sync::AtomicU64;
 
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 static START: Once = Once::new();

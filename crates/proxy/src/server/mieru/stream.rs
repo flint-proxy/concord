@@ -1,12 +1,13 @@
 use std::io;
 use std::sync::Arc;
 use std::sync::LazyLock;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant as StdInstant};
 
 use bytes::BytesMut;
 use concord_common::serve::{InboundCx, Peer, ServeFuture, StreamService};
 use concord_common::stream_buffer::{ReadRoom, StreamBuffer};
+use concord_common::sync::AtomicU64;
 use concord_common::{BoxRead, BoxWrite};
 use rand::RngExt;
 use tokio::io::AsyncReadExt;

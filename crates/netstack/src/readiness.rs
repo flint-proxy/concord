@@ -1,10 +1,10 @@
 use std::io;
 use std::net::TcpStream;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::task::{Context, Poll, ready};
 
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock, try_update};
 use concord_platform::SocketObserver;
 use futures_util::task::AtomicWaker;
 
@@ -34,11 +34,9 @@ impl SocketReady {
         if flags == 0 {
             return;
         }
-        let _ = self
-            .state
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |state| {
-                Some((state.wrapping_add(FLAGS + 1) & !FLAGS) | (state & FLAGS) | flags)
-            });
+        let _ = try_update(&self.state, Ordering::AcqRel, Ordering::Acquire, |state| {
+            Some((state.wrapping_add(FLAGS + 1) & !FLAGS) | (state & FLAGS) | flags)
+        });
         if readable {
             self.reader.wake();
         }

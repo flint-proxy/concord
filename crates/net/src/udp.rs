@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
 use std::task::{Context, Poll, Waker};
 
-use concord_common::sync::{lock, read, write};
+use concord_common::sync::{AtomicU64, lock, read, write};
 use concord_common::{
     Address, CoreError, Datagram, DialCx, HostResolver, Initiator, IpVersion, LookupIps, PacketBuf,
     PacketSession, RecvBatch, SockOpts, SocketWatch, SocketWatcher, Tasks, candidates,

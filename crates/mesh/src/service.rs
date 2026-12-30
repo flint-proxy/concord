@@ -1,13 +1,13 @@
 use std::io;
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use concord_common::mesh::{MeshControl, MeshPing, MeshStatus, TAILSCALE};
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_common::{IpVersion, Outbound, OutboundInfo, OutboundKind, Tasks};
 use concord_config::mesh::TailscaleMesh;
 use concord_platform::Platform;

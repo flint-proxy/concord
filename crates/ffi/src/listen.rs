@@ -13,11 +13,10 @@ use std::os::unix::fs::{FileTypeExt, PermissionsExt};
 use std::os::unix::net::SocketAddr;
 use std::panic::catch_unwind;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
 use concord_api::Control;
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_ipc::{FramedChannel, FramedReader, FramedWriter, Token};
 use concord_message::{Incoming, MessageChannel, MessageReader};
 use concord_rpc::Server;

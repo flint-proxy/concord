@@ -176,6 +176,7 @@ rtnetlink = "0.24"
 base64 = "0.23"
 scopeguard = "1.2"
 clap = { version = "4.5", features = ["derive", "env"] }
+portable-atomic = { version = "1", default-features = false, features = ["fallback"] }
 compact_str = { version = "0.10", features = ["serde"] }
 hex = "0.4"
 lzokay-native = { version = "0.2.1", default-features = false, features = ["decompress"] }

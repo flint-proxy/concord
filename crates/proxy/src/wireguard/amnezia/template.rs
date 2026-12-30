@@ -1,6 +1,7 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use concord_common::sync::AtomicU64;
 use rand::RngExt;
 
 const MAX_PACKET: usize = 65_535;

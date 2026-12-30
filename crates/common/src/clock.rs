@@ -1,5 +1,7 @@
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
+
+use crate::sync::AtomicI64;
 
 /// How far the NTP service found the device clock from real time; timestamps on the wire
 /// and certificate checks read it instead of the system clock.

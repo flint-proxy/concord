@@ -2,11 +2,11 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::panic::AssertUnwindSafe;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_proto::types::Limits;
 use concord_proto::{ApiError, DEFAULT_BATCH_MS, DEFAULT_CREDIT, Exec, MAX_BATCH_BYTES};
 use futures_util::FutureExt;

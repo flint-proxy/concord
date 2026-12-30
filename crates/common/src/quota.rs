@@ -1,7 +1,9 @@
 //! Lock-free `u64` counting and byte admission quota with RAII release.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
+
+use crate::sync::{AtomicU64, try_update};
 
 /// Atomic capacity limit shared by count or byte admissions; guards release on drop.
 #[derive(Debug)]
@@ -38,11 +40,10 @@ impl Quota {
         if amount == 0 {
             return true;
         }
-        self.used
-            .try_update(Ordering::AcqRel, Ordering::Acquire, |cur| {
-                cur.checked_add(amount).filter(|&next| next <= self.limit)
-            })
-            .is_ok()
+        try_update(&self.used, Ordering::AcqRel, Ordering::Acquire, |cur| {
+            cur.checked_add(amount).filter(|&next| next <= self.limit)
+        })
+        .is_ok()
     }
 
     fn release(&self, amount: u64) {

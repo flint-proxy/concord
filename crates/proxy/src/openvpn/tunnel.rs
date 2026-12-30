@@ -1,11 +1,12 @@
 use std::future::Future;
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use arc_swap::ArcSwap;
 use bytes::{Buf, BytesMut};
+use concord_common::sync::AtomicU64;
 use concord_common::{DialCx, Tasks};
 use concord_platform::UDP_BATCH;
 use gotatun::packet::{Packet, PacketBufPool};

@@ -3,12 +3,12 @@ mod published;
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use arc_swap::ArcSwap;
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_common::{CoreError, Excerpt, FlowMeta, OutboundKind, is_refused};
 use concord_config::group::GroupKind;
 use concord_config::members::{Selection, selected};

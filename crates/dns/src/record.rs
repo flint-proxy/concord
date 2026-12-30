@@ -1,6 +1,7 @@
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::{Instant, SystemTime};
 
+use concord_common::sync::AtomicU64;
 use concord_common::{CoreEvent, DnsRecord, EventSink, Initiator};
 use hickory_proto::op::{Message, Query};
 

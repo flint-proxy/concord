@@ -197,8 +197,9 @@ fn millis(now: SystemTime) -> u64 {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use concord_common::sync::AtomicU64;
     use std::sync::OnceLock;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::Ordering;
 
     use concord_common::{ConnMeta, ConnRecord, Host, InboundInfo, InboundKind, Network, NullSink};
     use tokio::time::Instant;

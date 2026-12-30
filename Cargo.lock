@@ -1044,6 +1044,7 @@ dependencies = [
  "futures-util",
  "hyper",
  "pin-project-lite",
+ "portable-atomic",
  "ruzstd",
  "thiserror 2.0.21",
  "time",

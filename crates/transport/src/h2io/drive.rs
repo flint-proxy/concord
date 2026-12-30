@@ -1,11 +1,12 @@
 use std::io;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::Bytes;
+use concord_common::sync::AtomicU64;
 use concord_common::{BoxRead, BoxStream, Tasks};
 use h2::client::{SendRequest, SplitConnection};
 use tokio::io::{AsyncRead, ReadBuf};

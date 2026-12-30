@@ -224,7 +224,8 @@ impl Decoder for LengthFrames {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, reason = "unit tests")]
 mod tests {
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use concord_common::sync::AtomicU64;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::task::Waker;
 
     use bytes::Bytes;

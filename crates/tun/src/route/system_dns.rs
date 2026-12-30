@@ -2,8 +2,9 @@ use std::ffi::{CStr, c_char, c_int, c_void};
 use std::io;
 use std::net::IpAddr;
 use std::ptr::null;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
+use concord_common::sync::AtomicU64;
 use core_foundation::array::CFArray;
 use core_foundation::base::{Boolean, CFAllocatorRef, CFRelease, CFType, CFTypeRef, TCFType};
 use core_foundation::dictionary::CFDictionary;
