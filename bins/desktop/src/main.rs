@@ -1,8 +1,8 @@
 //! `concord`: the core process of the desktop app. It reads the session token
 //! from its standard input, dials the socket the app listens on, proves both ends
 //! hold the token, then speaks length-prefixed JSON frames until that connection ends.
-//! `concord run` runs a profile without an app; see `standalone`. `concord -t -c` checks one; see
-//! `check`. Started as mihomo is, it answers as mihomo does; see `mihomo`.
+//! `concord run` runs a profile without an app; see `standalone`. `concord -t` checks one; see
+//! `check`.
 
 mod check;
 mod mihomo;
