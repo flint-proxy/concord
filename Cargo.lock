@@ -1044,6 +1044,7 @@ dependencies = [
  "futures-util",
  "hyper",
  "pin-project-lite",
+ "portable-atomic",
  "ruzstd",
  "thiserror 2.0.21",
  "time",
@@ -3121,6 +3122,7 @@ dependencies = [
  "libc",
  "nix",
  "parking_lot 0.12.5",
+ "portable-atomic",
  "rand 0.10.3",
  "socket2",
  "thiserror 1.0.69",
@@ -5462,8 +5464,6 @@ dependencies = [
 [[package]]
 name = "rquickjs-core"
 version = "0.15.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4e1d41096cc0f517c0549e590c4aeca7ddde905b5e8db4a30b184210378f5bc5"
 dependencies = [
  "hashbrown 0.17.1",
  "relative-path",

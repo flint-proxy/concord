@@ -19,6 +19,13 @@
 // `RUSTDOCFLAGS="--cfg docsrs" cargo +nightly doc --all-features`
 #![cfg_attr(docsrs, feature(doc_cfg))]
 
+// Concord: 32-bit MIPS has no 64-bit atomics.
+mod atomic {
+    #[cfg(not(target_has_atomic = "64"))]
+    pub(crate) use portable_atomic::AtomicU64;
+    #[cfg(target_has_atomic = "64")]
+    pub(crate) use std::sync::atomic::AtomicU64;
+}
 mod crypto;
 #[cfg(feature = "device")]
 pub mod device;

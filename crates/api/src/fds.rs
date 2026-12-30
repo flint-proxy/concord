@@ -5,10 +5,10 @@ use std::os::fd::OwnedFd;
 #[cfg(unix)]
 use std::sync::Mutex;
 #[cfg(unix)]
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 #[cfg(unix)]
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 
 /// Descriptors a host opened for the core and registered before `tun.start`
 /// names them. Registering hands over ownership.

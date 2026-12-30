@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -12,6 +12,7 @@ use bytes::Bytes;
 use concord_common::serve::{
     DatagramSeal, DatagramService, InboundCx, Opened, Peer, ServeFuture, StreamService,
 };
+use concord_common::sync::AtomicU64;
 use concord_common::{Address, BoxStream, ClockOffset, InboundKind, PacketBuf, PeekedStream};
 use concord_config::listener::SsServer;
 use concord_transport::{ObfsMode, wrap_simple_obfs_server};

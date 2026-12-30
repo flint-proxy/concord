@@ -1,7 +1,8 @@
 use std::future::Future;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
+use concord_common::sync::AtomicU64;
 use concord_platform::HomeDir;
 use tokio::sync::{OwnedMutexGuard, watch};
 

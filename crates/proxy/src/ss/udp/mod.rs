@@ -3,10 +3,10 @@ pub(crate) mod vendor_test;
 pub(crate) mod wire;
 
 use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_common::{Address, PacketBuf};
 use rand::RngExt;
 use shadowsocks::crypto::CipherKind;

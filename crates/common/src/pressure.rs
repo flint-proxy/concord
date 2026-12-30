@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 
-use crate::sync::lock;
+use crate::sync::{AtomicU64, lock};
 
 /// Process-wide memory pressure level observed by buffer pools, aligned with
 /// `sing-tun/stack.go` (`MemoryPressureNone / Warning / Critical`).

@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use arc_swap::ArcSwap;
 use concord_common::mesh::{MeshClaims, MeshControl};
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_common::{
     Address, ClockOffset, CoreOptions, EventSink, Network, Origin, RouteView, Tasks,
 };

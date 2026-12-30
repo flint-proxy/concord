@@ -8,11 +8,11 @@ use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_common::{
     Address, BoxStream, DialCx, DialEnv, HostResolver, Initiator, IpVersion, LookupIps, NodeDialer,
     NullSink, PacketSession, RawSocket, SockOpts, SocketFactory, io_error,

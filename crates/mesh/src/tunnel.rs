@@ -1,11 +1,11 @@
 use std::io;
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use concord_common::mesh::ask_completed;
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_common::{LookupIps, Tasks};
 use concord_platform::Platform;
 use concord_proxy::stack::dns;

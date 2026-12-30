@@ -2,12 +2,12 @@
 //! sample with start and stop, and only the ledger decides which slot a sample lands in.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use concord_common::ConnRecord;
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use dashmap::DashMap;
 
 /// Every time zone offset is a multiple of it.

@@ -820,6 +820,7 @@ dependencies = [
  "nix 0.31.4",
  "parking_lot",
  "pcap-file",
+ "portable-atomic",
  "rand 0.10.4",
  "rand 0.9.5",
  "rand_chacha",
@@ -1216,6 +1217,12 @@ dependencies = [
  "cpufeatures 0.3.2",
  "universal-hash",
 ]
+
+[[package]]
+name = "portable-atomic"
+version = "1.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05c8b63e8d9609db387f0324918f81d68fe27748f084ef092fb35954d0539a85"
 
 [[package]]
 name = "ppv-lite86"

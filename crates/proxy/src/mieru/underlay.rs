@@ -1,13 +1,14 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::io;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, ready};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use concord_common::stream_buffer::{ReadRoom, StreamBuffer};
+use concord_common::sync::AtomicU64;
 use concord_common::{BoxStream, BoxWrite, Tasks};
 use rand::RngExt;
 use tokio::io::AsyncWriteExt;

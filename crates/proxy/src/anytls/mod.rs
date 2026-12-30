@@ -14,13 +14,14 @@ pub(crate) use self::stream::AnyTlsStream;
 
 use std::io;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use arc_swap::ArcSwap;
 use async_trait::async_trait;
 use concord_common::linger::until_closed;
 use concord_common::resets::overtaken;
+use concord_common::sync::AtomicU64;
 use concord_common::{
     Address, BoxStream, DialCx, IdleConnections, Outbound, OutboundInfo, PacketSession,
 };

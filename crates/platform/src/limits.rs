@@ -12,10 +12,11 @@ pub use windows::{FdPressure, fd_pressure_ceiling, raise_fd_limit};
 
 #[cfg(unix)]
 mod unix {
+    use concord_common::sync::AtomicU64;
     use std::fs::File;
     use std::io;
     use std::os::fd::AsRawFd;
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     fn read_rlimit() -> Option<libc::rlimit> {
         let mut limit = libc::rlimit {

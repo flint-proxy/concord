@@ -1,12 +1,13 @@
 use std::collections::HashMap;
 use std::io;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use concord_common::addr::unmap;
 use concord_common::packet::{PacketSession, recv_packet, send_packet};
+use concord_common::sync::AtomicU64;
 use concord_common::{Address, PacketBuf, Tasks};
 use concord_platform::is_unconnected_icmp_report;
 use tokio::net::UdpSocket;

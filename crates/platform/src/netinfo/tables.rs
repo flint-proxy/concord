@@ -1,9 +1,9 @@
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
-use concord_common::sync;
+use concord_common::sync::{self, AtomicU64};
 
 use super::select::{Subnet, by_addr};
 use crate::InterfaceInfo;

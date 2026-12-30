@@ -16,7 +16,9 @@ use crate::packet::WgKind;
 
 use std::ops::{Index, IndexMut, RangeInclusive};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+// Concord: see `crate::atomic`.
+use crate::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bytes::BytesMut;

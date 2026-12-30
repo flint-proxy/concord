@@ -2,7 +2,7 @@ use std::collections::{HashMap, hash_map};
 use std::future::poll_fn;
 use std::io;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll, ready};
 use std::time::Duration;
@@ -13,7 +13,7 @@ use concord_common::resets::Ticket;
 use concord_common::stream_buffer::{
     BufferRequirements, ReadBufferOptions, ReadRoom, StreamBuffer,
 };
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicI64, lock};
 use concord_common::{BoxRead, BoxStream, BoxWrite, Stream, Tasks};
 use futures_util::future::BoxFuture;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};

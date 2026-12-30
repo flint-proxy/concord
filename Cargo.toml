@@ -40,7 +40,7 @@ members = [
     "tools/bench",
     "xtask",
 ]
-exclude = ["vendor/boring", "vendor/cpufeatures", "vendor/easytier-proto", "vendor/gotatun", "vendor/h3", "vendor/h3-quinn", "vendor/h2", "vendor/mio", "vendor/quinn", "vendor/quinn-proto", "vendor/quinn-udp", "vendor/rustls", "vendor/shadowsocks", "vendor/tokio", "vendor/ts_tunnel", "vendor/tun-rs"]
+exclude = ["vendor/boring", "vendor/cpufeatures", "vendor/easytier-proto", "vendor/gotatun", "vendor/h3", "vendor/h3-quinn", "vendor/h2", "vendor/mio", "vendor/quinn", "vendor/quinn-proto", "vendor/quinn-udp", "vendor/rquickjs-core", "vendor/rustls", "vendor/shadowsocks", "vendor/tokio", "vendor/ts_tunnel", "vendor/tun-rs"]
 
 [workspace.package]
 version = "0.1.1"
@@ -177,6 +177,7 @@ rtnetlink = "0.24"
 base64 = "0.23"
 scopeguard = "1.2"
 clap = { version = "4.5", features = ["derive", "env"] }
+portable-atomic = { version = "1", default-features = false, features = ["fallback"] }
 compact_str = { version = "0.10", features = ["serde"] }
 hex = "0.4"
 lzokay-native = { version = "0.2.1", default-features = false, features = ["decompress"] }
@@ -370,6 +371,7 @@ tun-rs = { path = "vendor/tun-rs" }
 quinn = { path = "vendor/quinn" }
 quinn-proto = { path = "vendor/quinn-proto" }
 quinn-udp = { path = "vendor/quinn-udp" }
+rquickjs-core = { path = "vendor/rquickjs-core" }
 shadowsocks = { path = "vendor/shadowsocks" }
 mio = { path = "vendor/mio" }
 tokio = { path = "vendor/tokio" }

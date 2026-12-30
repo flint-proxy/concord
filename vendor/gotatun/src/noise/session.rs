@@ -18,7 +18,9 @@ use crate::{
 };
 use bytes::{Buf, BytesMut};
 use parking_lot::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+// Concord: see `crate::atomic`.
+use crate::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 use zerocopy::FromBytes;
 
 /// The maximum number of transport data messages that may be sent or received under a single

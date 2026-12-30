@@ -9,14 +9,15 @@ use crate::proto::streams::{Prioritized, StoreKey};
 use std::collections::VecDeque;
 use std::fmt;
 use std::io;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 
 /// Connection-scoped fan-out waker so `SplitConnection` and direct-writing streams sharing one
 /// `AsyncWrite` never clobber each other's single readiness waker.
 struct IoFanout {
-    epoch: AtomicU64,
+    // Concord: `usize`, because 32-bit MIPS has no 64-bit atomics.
+    epoch: AtomicUsize,
     has_waiters: AtomicBool,
     wakers: Mutex<Vec<Waker>>,
 }
@@ -24,17 +25,17 @@ struct IoFanout {
 impl IoFanout {
     fn new() -> Arc<Self> {
         Arc::new(Self {
-            epoch: AtomicU64::new(0),
+            epoch: AtomicUsize::new(0),
             has_waiters: AtomicBool::new(false),
             wakers: Mutex::new(Vec::new()),
         })
     }
 
-    fn epoch(&self) -> u64 {
+    fn epoch(&self) -> usize {
         self.epoch.load(Ordering::Acquire)
     }
 
-    fn register(&self, waker: &Waker, seen_epoch: u64) {
+    fn register(&self, waker: &Waker, seen_epoch: usize) {
         let mut guard = self.wakers.lock().unwrap_or_else(PoisonError::into_inner);
         if self.epoch.load(Ordering::Acquire) != seen_epoch {
             drop(guard);
@@ -94,7 +95,7 @@ struct Live<B> {
     /// is still `Pending`.
     flush_pending: bool,
     /// The `IoFanout` epoch the connection task last left a pending poll under.
-    conn_io_epoch: Option<u64>,
+    conn_io_epoch: Option<usize>,
     /// Set only while `SplitConnection` is parked waiting for an in-flight flush to drain.
     conn_waker: Option<Waker>,
 }
@@ -276,7 +277,7 @@ impl<B> DirectWriterState<B> {
 
     fn flush_sink_at(
         &mut self,
-        epoch: u64,
+        epoch: usize,
         cx: &mut Context,
         reclaim: impl FnOnce(&mut dyn FrameSink<Prioritized<B>>),
     ) -> Poll<io::Result<()>> {
