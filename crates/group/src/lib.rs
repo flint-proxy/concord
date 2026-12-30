@@ -7,6 +7,7 @@ mod deps;
 mod error;
 mod first_write;
 mod group;
+mod grouptest;
 pub mod health;
 mod members;
 mod node;
@@ -38,6 +39,7 @@ pub use deps::{
 };
 pub use error::{GroupError, ProviderError};
 pub use group::{Emptiness, Group, Members, Pick, Policy, Touch};
+pub use grouptest::GroupTests;
 pub use health::{DelayRecord, HealthSnapshot, NodeHealth, Outcome, StatusRanges, UrlHealth};
 pub use node::{Ghost, Item, Leaf, Node};
 pub use outbounds::{

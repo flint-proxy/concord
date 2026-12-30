@@ -680,6 +680,21 @@ impl Group {
         chosen
     }
 
+    /// Makes `node`, the fastest of a test a person asked for, what a url-test group uses, though
+    /// the tolerance would keep the one before it. A manual pick stays.
+    pub(crate) fn seat(&self, node: &Node) {
+        let shared = &self.parts.shared;
+        {
+            let mut state = lock(&self.fast);
+            if shared.selections.get(&self.parts.name).is_some() {
+                return;
+            }
+            state.node = Some(node.clone());
+            state.cached = None;
+        }
+        shared.request_refresh();
+    }
+
     /// The name the host shows as the current pick; empty for load balancing.
     pub fn now(self: &Arc<Self>, flow: &FlowMeta) -> String {
         if self.is_load_balance() {

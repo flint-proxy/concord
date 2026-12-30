@@ -2,9 +2,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use concord_common::ConnRecord;
+use concord_common::{ConnRecord, DelayResult};
 use concord_engine::{
-    DelayTarget, Engine, GroupView, NodeStateView, NodeView, ProxyView, ProxyViews, StatusRanges,
+    DelayTarget, Engine, GroupTests, GroupView, NodeStateView, NodeView, ProxyView, ProxyViews,
+    StatusRanges,
 };
 use concord_proto::StreamPolicy;
 use concord_proto::types::{
@@ -276,6 +277,33 @@ pub fn delay_run(
                 url: result.url,
                 value: result.value,
             });
+        }
+        sink.0.push(DelayRunEvent::Done);
+    });
+    QueueStream::new(queue, AbortOnDropHandle::new(driver)).boxed()
+}
+
+/// As `delay_run`, of every member of `groups`.
+pub fn delay_run_groups(
+    engine: &Arc<Engine>,
+    groups: &[String],
+    url: &str,
+    timeout: u64,
+) -> EventStream<DelayRunEvent> {
+    let tests = engine.prepare_group_tests(groups, url, timeout);
+    let room = tests.as_ref().map_or(0, GroupTests::most_results) + 8;
+    let queue = PolicyQueue::new(StreamPolicy::Resync, room);
+    let sink = CloseOnDrop(queue.clone());
+    let driver = engine.tasks().spawn(async move {
+        if let Some(tests) = tests {
+            let report = |result: DelayResult| {
+                sink.0.push(DelayRunEvent::Result {
+                    name: result.name,
+                    url: result.url,
+                    value: result.value,
+                });
+            };
+            tests.run(report).await;
         }
         sink.0.push(DelayRunEvent::Done);
     });

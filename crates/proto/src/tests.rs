@@ -176,6 +176,7 @@ fn an_apply_and_a_change_read_with_and_without_the_later_fields() {
         let params = json!({"source": {"whole": source}});
         match serde_json::from_value::<ConfigApplyParams>(params).unwrap() {
             ConfigApplyParams {
+                keep_on_reject: false,
                 source: ApplySource::Whole { setup, .. },
                 ..
             } => setup,

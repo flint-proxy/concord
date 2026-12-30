@@ -162,6 +162,19 @@ dto! {
         pub watch: WatchOptions,
     }
 
+    pub struct DelayRunGroupsParams {
+        /// Tested with the groups inside them; a name that is no group is left out.
+        pub groups: Vec<String>,
+        /// For a group whose config names no URL. Default: the `testUrl` option.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub url: Option<String>,
+        /// Milliseconds for each test, whatever the groups' own.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub timeout: Option<u64>,
+        #[serde(flatten)]
+        pub watch: WatchOptions,
+    }
+
     pub struct ValidateProxiesParams {
         pub proxies: Vec<Json>,
     }

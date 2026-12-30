@@ -24,6 +24,9 @@ pub struct PeerAdmission {
     /// Keeps the global ports and LAN settings in force, as mihomo's reload without `force`
     /// does (`hub/executor/executor.go:186-204`).
     pub keep_listener_settings: bool,
+    /// Keeps the config in force when the profile is rejected, as a core that owns its profile
+    /// does, instead of the built-in default.
+    pub keep_on_reject: bool,
     /// What a host's request changes of where its controller listens and the secret it opens
     /// with; saved with the apply but for the secret. A replay's opens with the secret it gives.
     pub host_controller: crate::accepted::ControllerPatch,

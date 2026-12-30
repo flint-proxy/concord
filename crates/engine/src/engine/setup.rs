@@ -150,8 +150,8 @@ impl Engine {
             selections: &selections,
             options: &plan.options,
             previous,
+            keep_on_reject: admission.keep_on_reject,
         };
-        crate::oom::release_shared_pools();
         let candidate::Candidate {
             mut built,
             limits: mitm_limits,
