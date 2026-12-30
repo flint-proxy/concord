@@ -3069,3 +3069,20 @@ async fn an_upload_of_unknown_length_reserves_the_whole_post_before_its_body() {
     assert_eq!(server.pre_auth_snapshot().1, stored);
     assert!(reserved >= stored - 2 + 5_000);
 }
+
+#[test]
+fn an_auto_server_without_a_key_reads_both_default_names() {
+    let mut o = opts("packet-up");
+    o.uplink_data_placement = DataPlacement::Auto;
+    let server = XhttpServer::new(o);
+    for (line, want) in [
+        ("X-Data-0: AAAA", (3, 0)),
+        ("Cookie: x_data_0=AAAA", (0, 3)),
+    ] {
+        let raw = format!("POST /xh/s1/0 HTTP/1.1\r\nHost: x\r\n{line}\r\n\r\n");
+        let head = parse_h1_head(raw.as_bytes()).unwrap();
+        let (header, cookie) =
+            extract_header_cookie_payload(&head.view(b""), &server.config).unwrap();
+        assert_eq!((header.len(), cookie.len()), want, "{line}");
+    }
+}

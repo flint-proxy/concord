@@ -438,10 +438,9 @@ pub(crate) fn extract_header_cookie_payload(
     let max_bytes = cfg.sc_max_each_post_bytes.max();
     let max_b64 = max_bytes.saturating_mul(4) / 3 + 4;
     let placement = cfg.uplink_data_placement;
-    let key = uplink_data_key(&cfg.uplink_data_key, placement);
-
     let header_payload = if matches!(placement, DataPlacement::Auto | DataPlacement::Header) {
         // `<key>-<index>` headers, the name in any case.
+        let key = uplink_data_key(&cfg.uplink_data_key, DataPlacement::Header);
         let parts = req.headers.iter().filter_map(|(name, value)| {
             let (head, rest) = name.as_bytes().split_at_checked(key.len())?;
             let suffix = rest.strip_prefix(b"-")?;
@@ -455,6 +454,7 @@ pub(crate) fn extract_header_cookie_payload(
 
     let cookie_payload = if matches!(placement, DataPlacement::Auto | DataPlacement::Cookie) {
         // `<key>_<index>` cookies.
+        let key = uplink_data_key(&cfg.uplink_data_key, DataPlacement::Cookie);
         let parts = req
             .headers
             .iter()
