@@ -466,6 +466,12 @@ tun:
   exclude-dst-port: []
   #exclude-dst-port: [22]
 
+  # The routing table the TUN's routes go to, and the first of the 11 rule priorities that lead there.
+  # Concord removes every rule at those priorities when the TUN starts and stops, so change them if
+  # other software uses the same numbers. 0 means 2022 and 9000.
+  iproute2-table-index: 0
+  iproute2-rule-index: 0
+
   # --- Redirection by the kernel; desktop Linux only, needs `auto-route` ---
 
   # Hand TCP over with nftables or iptables, which is faster, above all for a router. Limits: see

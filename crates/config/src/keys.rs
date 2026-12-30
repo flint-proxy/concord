@@ -271,6 +271,8 @@ pub const TUN_T1: &[&str] = &[
     "exclude-uid",
     "exclude-src-port",
     "exclude-dst-port",
+    "iproute2-table-index",
+    "iproute2-rule-index",
     "inet4-route-address",
     "inet6-route-address",
     "inet4-route-exclude-address",
@@ -286,8 +288,6 @@ pub const TUN_T1: &[&str] = &[
 pub const TUN_T2: &[&str] = &[
     "dns-mode",
     "inet6-address",
-    "iproute2-table-index",
-    "iproute2-rule-index",
     "loopback-address",
     "include-uid-range",
     "exclude-uid-range",

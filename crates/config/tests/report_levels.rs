@@ -233,18 +233,13 @@ fn a_node_option_read_differently_in_a_provider_is_info() {
 }
 
 #[test]
-fn tun_address_keys_warn_and_a_table_index_is_info() {
+fn tun_address_keys_warn_and_an_icmp_timeout_is_info() {
     let text = "tun:\n  enable: true\n  inet6-address: ['fdfe::1/126']\n  \
-                loopback-address: ['10.7.0.1']\n  iproute2-table-index: 9\n";
+                loopback-address: ['10.7.0.1']\n  icmp-timeout: 9\n";
     for path in ["tun.inet6-address", "tun.loopback-address"] {
         assert_reported(text, Level::Warning, "unsupported_key", path);
     }
-    assert_reported(
-        text,
-        Level::Info,
-        "unsupported_key",
-        "tun.iproute2-table-index",
-    );
+    assert_reported(text, Level::Info, "unsupported_key", "tun.icmp-timeout");
 }
 
 #[test]

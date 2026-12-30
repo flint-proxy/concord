@@ -33,6 +33,9 @@ pub struct TunConfig {
     pub exclude_uid: Vec<u32>,
     pub exclude_src_port: Vec<u16>,
     pub exclude_dst_port: Vec<u16>,
+    /// Zero asks for the default of each, as in mihomo.
+    pub iproute2_table_index: u32,
+    pub iproute2_rule_index: u32,
     pub auto_redirect: bool,
     /// Zero marks and a zero rule index ask for the defaults.
     pub auto_redirect_input_mark: u32,
@@ -390,6 +393,18 @@ impl TunFields {
             exclude_uid: ints(&mut judge, &mut f, "exclude-uid", u32::MAX.into())?,
             exclude_src_port: ints(&mut judge, &mut f, "exclude-src-port", u16::MAX.into())?,
             exclude_dst_port: ints(&mut judge, &mut f, "exclude-dst-port", u16::MAX.into())?,
+            iproute2_table_index: judge.read(
+                &mut f,
+                "iproute2-table-index",
+                MihomoType::INT,
+                Fields::u32,
+            )?,
+            iproute2_rule_index: judge.read(
+                &mut f,
+                "iproute2-rule-index",
+                MihomoType::INT,
+                Fields::u32,
+            )?,
             auto_redirect: map.get("auto-redirect") == Some(&Value::Bool(true)),
             ..TunConfig::default()
         };
