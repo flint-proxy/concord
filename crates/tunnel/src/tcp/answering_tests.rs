@@ -229,3 +229,20 @@ async fn an_answering_flow_that_cannot_connect_is_refused_with_the_dial_error_an
     assert_eq!(*lock(&flow.seen), ["shutdown"]);
     drop(flow.tunnel);
 }
+
+#[tokio::test]
+async fn an_answering_flow_whose_dial_connects_as_every_connection_closes_is_not_answered() {
+    let mut flow = answering(None);
+    timeout(WITHIN, flow.held.entered.notified()).await.unwrap();
+    // The test has one thread: the flow runs next with its dial ready and itself closed.
+    flow.tunnel.inner().table.close_all();
+    flow.held.open.notify_one();
+    let mut rest = Vec::new();
+    timeout(WITHIN, flow.client.read_to_end(&mut rest))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(lock(&flow.seen).is_empty(), "{:?}", lock(&flow.seen));
+    assert!(lock(&flow.refused.kind).is_none());
+    drop(flow.tunnel);
+}

@@ -12,7 +12,6 @@ use concord_group::{SmartFlow, Touch};
 use concord_net::{Direction, Meter, RelayEnd, RelayOutcome, relay};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::{Instant, timeout_at};
-use tokio_util::future::FutureExt as _;
 use tokio_util::sync::CancellationToken;
 
 use crate::dns_upstream::Upstream;
@@ -64,8 +63,11 @@ pub(crate) async fn handle(
     let Some((runtime, closing)) = inner.enter(meta.inbound.kind) else {
         return;
     };
-    let setting_up =
-        set_up(&inner, runtime, meta, stream, accepted, answer).with_cancellation_token(&closing);
+    // Looks at `closing` before the dial: ready together, the client must not be told it connected.
+    let setting_up = until_cancelled(
+        &closing,
+        set_up(&inner, runtime, meta, stream, accepted, answer),
+    );
     let Some(Some(Some(SetUp {
         runtime,
         flow,
