@@ -5,6 +5,7 @@ use super::*;
 fn options(out: &Path) -> Options {
     Options {
         target: "x86_64-unknown-linux-gnu".to_string(),
+        host: None,
         out: out.to_path_buf(),
         plist: None,
         remaps: Vec::new(),
@@ -337,4 +338,15 @@ fn only_linux_musl_distributions_select_jemalloc() {
             "{target}"
         );
     }
+}
+
+#[test]
+fn a_host_takes_its_own_core_only_where_there_is_one() {
+    let desktop = "aarch64-apple-darwin";
+    assert_eq!(package(desktop, None).unwrap(), "desktop");
+    assert_eq!(package(desktop, Some("flint")).unwrap(), "flint");
+    assert_eq!(package("aarch64-linux-android", None).unwrap(), "android");
+    assert!(package("aarch64-linux-android", Some("flint")).is_err());
+    assert!(package(desktop, Some("android")).is_err());
+    assert!(package("wasm32-unknown-unknown", None).is_err());
 }

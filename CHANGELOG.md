@@ -126,6 +126,9 @@
 - `mitm.fetchModule` takes the `url` of one file, and asks for a file only if it changed.
 - Hosts can give `selectionSeq` and `label` in `config.apply`, so that a node picked while a config is on its way is
   kept.
+- `tun.iproute2-table-index` and `tun.iproute2-rule-index` set the routing table and the first rule priority of the TUN
+  on Linux, as in mihomo.
+- `concord-flint` runs as a core of the Flint desktop client.
 
 ### Fixes
 

@@ -191,7 +191,7 @@ for its area or, for a tunable, for its crate; a new file is linked here, which 
   [common](reference-choices/tunables/common.md), [compose](reference-choices/tunables/compose.md), [config](reference-choices/tunables/config.md),
   [controller](reference-choices/tunables/controller.md), [desktop](reference-choices/tunables/desktop.md),
   [dns](reference-choices/tunables/dns.md), [engine](reference-choices/tunables/engine.md),
-  [group](reference-choices/tunables/group.md), [inbound](reference-choices/tunables/inbound.md), [ios](reference-choices/tunables/ios.md),
+  [flint](reference-choices/tunables/flint.md), [group](reference-choices/tunables/group.md), [inbound](reference-choices/tunables/inbound.md), [ios](reference-choices/tunables/ios.md),
   [mesh](reference-choices/tunables/mesh.md), [message](reference-choices/tunables/message.md),
   [mitm](reference-choices/tunables/mitm.md),
   [net](reference-choices/tunables/net.md), [netstack](reference-choices/tunables/netstack.md),

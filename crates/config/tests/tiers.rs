@@ -215,6 +215,14 @@ const SAMPLES: &[(&str, &str)] = &[
     ("tun.exclude-uid", "tun: {exclude-uid: [1000]}"),
     ("tun.exclude-src-port", "tun: {exclude-src-port: [5000]}"),
     ("tun.exclude-dst-port", "tun: {exclude-dst-port: [5000]}"),
+    (
+        "tun.iproute2-table-index",
+        "tun: {iproute2-table-index: 49251}",
+    ),
+    (
+        "tun.iproute2-rule-index",
+        "tun: {iproute2-rule-index: 9251}",
+    ),
     ("tun.auto-redirect", "tun: {auto-redirect: true}"),
     (
         "tun.auto-redirect-input-mark",

@@ -179,12 +179,7 @@ fn each_tun_key_warns_where_mihomo_reads_it() {
         (DESKTOP, &["inet6-address", "loopback-address"]),
         (
             NOWHERE,
-            &[
-                "include-package",
-                "exclude-package",
-                "include-android-user",
-                "iproute2-table-index",
-            ],
+            &["include-package", "exclude-package", "include-android-user"],
         ),
     ];
     for (platforms, keys) in table {

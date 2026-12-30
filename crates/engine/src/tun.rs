@@ -165,6 +165,8 @@ pub(crate) fn options_of(
     ipv6: bool,
     resources: &ResourceProfile,
 ) -> TunOptions {
+    let defaults = TunOptions::default();
+    let index = |set: u32, default: u32| if set == 0 { default } else { set };
     TunOptions {
         limits: resources.stack_limits(),
         device: Some(config.device.clone()).filter(|device| !device.is_empty()),
@@ -194,9 +196,11 @@ pub(crate) fn options_of(
         udp_timeout: u64::try_from(config.udp_timeout)
             .ok()
             .filter(|seconds| *seconds > 0)
-            .map_or_else(|| TunOptions::default().udp_timeout, Duration::from_secs),
+            .map_or(defaults.udp_timeout, Duration::from_secs),
         disable_icmp_forwarding: config.disable_icmp_forwarding,
-        ..TunOptions::default()
+        iproute2_table_index: index(config.iproute2_table_index, defaults.iproute2_table_index),
+        iproute2_rule_index: index(config.iproute2_rule_index, defaults.iproute2_rule_index),
+        ..defaults
     }
 }
 
@@ -472,6 +476,21 @@ mod tests {
         let options = options_of(&config, None, true, &ResourceProfile::default());
         assert_eq!(options.include_mac_address, config.include_mac_address);
         assert_eq!(options.exclude_mac_address, config.exclude_mac_address);
+    }
+
+    #[test]
+    fn the_profile_moves_the_table_and_the_rules_and_zero_keeps_them() {
+        let indices = |iproute2_table_index, iproute2_rule_index| {
+            let config = TunConfig {
+                iproute2_table_index,
+                iproute2_rule_index,
+                ..TunConfig::default()
+            };
+            let options = options_of(&config, None, true, &ResourceProfile::default());
+            (options.iproute2_table_index, options.iproute2_rule_index)
+        };
+        assert_eq!(indices(49251, 9251), (49251, 9251));
+        assert_eq!(indices(0, 0), (2022, 9000));
     }
 
     #[test]

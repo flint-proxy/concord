@@ -16,6 +16,26 @@ beyond the signatures, and the test that holds each item, is in `behaviour-check
    core, `limits.maxMessage` and `limits.maxReply` in `schema/api.json`) until the connection closes.
    Closing it stops the core.
 
+## As Flint's Core
+
+`concord-flint` (`bins/flint`) takes the place of the core program of the Flint desktop client
+(`oviron/flint`, `cmd/flint-core`), so its protocol is Flint's and not the control API. The contract is
+`internal/helper/protocol.go` there, and its number `API` in `bins/flint/src/info.rs`, which has to be the `api` of
+Flint's `internal/cores/lines/release.json`.
+
+- Frames on standard input: a big-endian length, a kind byte and a body. `c` applies a config, `d` measures a server,
+  `x` asks for its exit address, `k` closes a connection, `s` reads traffic and connections. Each is answered with a
+  JSON line on descriptor 3, or the descriptor or Windows handle `-verdicts` names. Standard output is the log.
+- Closing standard input ends the core. Flint kills one that has not ended in 5 seconds.
+- `-version`, `-delay` and `-exit` do one thing and print one JSON line.
+- A server the engine would set aside, one with a key it would pass over and one with a fingerprint it does not know
+  are refused with the reason. So is a config whose port or TUN does not open, and the one before it comes back.
+- The core ends with an error when a port or the TUN it runs is gone, and Flint brings it back.
+- The config, which holds a login, does not stay in the home directory.
+
+`cargo xtask dist --host flint` builds it. `bins/flint/tests/frames.rs` holds the protocol on this side, and
+`cmd/flint-core/contract_test.go` in Flint runs one set of tests over both of its cores.
+
 ## In-Process (Android)
 
 `libconcord.so` holds one core per process and speaks only C; a host binds it to its own runtime, so the JNI
@@ -333,6 +353,8 @@ events are gone, so the host change lands in the same commit as the core it embe
 | `CONCORD_DIST_RELEASE` | Build | Set by `cargo xtask dist` alone. Present, its value is the `Info.plist` path (empty: none), and `CONCORD_MACOS_INFO_PLIST` is not read |
 | `MACOSX_DEPLOYMENT_TARGET` | macOS build | The oldest macOS the core and its C dependencies declare. `cargo xtask dist` sets `13.0` when it is unset or empty and keeps a host's value |
 | `CONCORD_MACOS_INFO_PLIST` | macOS build | The absolute path of an `Info.plist` linked into the desktop executable (empty: none): a non-root core sees other processes' sockets on macOS 27 only under a dotted `CFBundleIdentifier` |
+| `FLINT_CORE_BUILD`, `FLINT_CORE_SERIAL`, `FLINT_CORE_VERSION` | Flint build | What `concord-flint -version` says of the core release it belongs to. Set by Flint's `scripts/cores.sh` |
+| `FLINT_CORE_CHANNEL` | Flint build | `release` or `dev`: a panic that ends the core is also kept in Flint's crash file. Any other build keeps none |
 | `CONCORD_DEBUG` | Run | Any value also writes errors to standard error |
 | `CONCORD_HOME_OWNER_SID` | Run (Windows) | Interactive user SID (`S-1-5-21-...` or Entra ID `S-1-12-1-...`, never a service or well-known privileged SID) of the host user when an elevated Windows service starts the core. With it set, `HomeDir::validate_root` accepts only a real directory owned by that SID (or owned by `BUILTIN\Administrators` with an explicit Allow ACE naming that SID with directory write and no matching Deny ACE) and refuses foreign-owned files for in-place modification |
 | `DISABLE_NFTABLES` | Run (Linux) | `1`, `t`, `T`, `TRUE`, `true` or `True`, as mihomo reads it: `tun.auto-redirect` installs its rules with iptables even where nftables is available |
