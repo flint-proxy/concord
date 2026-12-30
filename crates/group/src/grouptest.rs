@@ -7,7 +7,7 @@ use futures_util::future::join_all;
 use tokio_util::sync::CancellationToken;
 
 use crate::TestUrl;
-use crate::group::{Group, Pick, Policy, Touch};
+use crate::group::{Group, Members, Pick, Policy, Touch};
 use crate::health::Outcome;
 use crate::node::Node;
 use crate::outbounds::{Outbounds, dummy_flow};
@@ -19,17 +19,14 @@ use crate::urltest::{DelayTarget, DelayTest};
 /// fastest member, whatever the tolerance.
 pub struct GroupTests {
     outbounds: Arc<Outbounds>,
-    /// For a group whose config names none.
     url: TestUrl,
     timeout: Duration,
-    /// Each once, a group after those inside it.
-    order: Vec<Arc<Group>>,
-    /// Where a group is in `order`, cancelled once it is tested.
+    /// A group after those inside it.
+    order: Vec<(Arc<Group>, Arc<Members>)>,
     tested: HashMap<Arc<str>, (usize, CancellationToken)>,
 }
 
 impl GroupTests {
-    /// A name that is no group is left out.
     pub fn new(
         outbounds: Arc<Outbounds>,
         names: &[String],
@@ -40,7 +37,7 @@ impl GroupTests {
         let order = children_first(roots.collect());
         let places = order.iter().enumerate();
         let tested = places
-            .map(|(at, group)| (group.name().clone(), (at, CancellationToken::new())))
+            .map(|(at, (group, _))| (group.name().clone(), (at, CancellationToken::new())))
             .collect();
         Self {
             url: url.unwrap_or_else(|| outbounds.shared.default_url.clone()),
@@ -51,30 +48,31 @@ impl GroupTests {
         }
     }
 
-    /// The most results `run` reports: each member twice, and with it what a group inside picked.
     pub fn most_results(&self) -> usize {
-        let members = self.order.iter().map(|group| group.members().nodes().len());
+        let members = self.order.iter().map(|(_, members)| members.nodes().len());
         members.map(|count| count.max(1) * 4).sum()
     }
 
-    /// Reports each member as soon as its test ends, and all of a group once more when it is
-    /// done: a node may be tested by several groups, and what counts is where that left it.
     pub async fn run(&self, report: impl Fn(DelayResult) + Sync) {
         let (groups, report) = (self.order.iter().enumerate(), &report);
-        join_all(groups.map(|(at, group)| async move {
-            // Also when dropped, so no parent waits for a test that will not end.
+        join_all(groups.map(|(at, (group, members))| async move {
             let _done = self
                 .tested
                 .get(group.name())
                 .map(|(_, tested)| tested.clone().drop_guard());
-            self.test(at, group, report).await;
+            self.test(at, group, members, report).await;
         }))
         .await;
     }
 
-    async fn test(&self, at: usize, group: &Arc<Group>, report: &(impl Fn(DelayResult) + Sync)) {
-        let members = group.members();
-        let nodes = group.listed(&members);
+    async fn test(
+        &self,
+        at: usize,
+        group: &Group,
+        members: &Members,
+        report: &(impl Fn(DelayResult) + Sync),
+    ) {
+        let nodes = group.listed(members);
         let url = self.url_of(group);
         let test = DelayTest::new(
             Some(self.outbounds.clone()),
@@ -126,15 +124,12 @@ impl GroupTests {
     }
 
     fn url_of(&self, group: &Group) -> TestUrl {
-        if group.url() == &self.outbounds.shared.default_url {
-            self.url.clone()
-        } else {
-            group.url().clone()
+        match group.names_url() {
+            true => group.url().clone(),
+            false => self.url.clone(),
         }
     }
 
-    /// The node a group's pick leads to through the groups inside, with the URL of the last of
-    /// them; `None` for a node, and where no single node is picked.
     fn leaf(&self, node: &Node) -> Option<(Arc<str>, TestUrl)> {
         let Node::Group(group) = node else {
             return None;
@@ -162,7 +157,6 @@ fn result(name: &Arc<str>, url: &TestUrl, value: i32) -> DelayResult {
     }
 }
 
-/// An answer outside the expected statuses is a failure to the groups that pick by it.
 fn alive(node: &Node, url: &TestUrl, value: i32) -> i32 {
     if value > 0 && !node.health().alive_for(url) {
         return Outcome::Failed.value();
@@ -170,21 +164,22 @@ fn alive(node: &Node, url: &TestUrl, value: i32) -> i32 {
     value
 }
 
-fn children_first(roots: Vec<Arc<Group>>) -> Vec<Arc<Group>> {
+fn children_first(roots: Vec<Arc<Group>>) -> Vec<(Arc<Group>, Arc<Members>)> {
     let (mut order, mut seen) = (Vec::new(), HashSet::new());
-    let mut open: Vec<_> = roots.into_iter().rev().map(|root| (root, false)).collect();
+    let mut open: Vec<_> = roots.into_iter().rev().map(|root| (root, None)).collect();
     while let Some((group, inside_done)) = open.pop() {
-        if inside_done {
-            order.push(group);
+        if let Some(members) = inside_done {
+            order.push((group, members));
             continue;
         }
         if !seen.insert(group.name().clone()) {
             continue;
         }
-        open.push((group.clone(), true));
-        for node in group.members().nodes().iter().rev() {
+        let members = group.members();
+        open.push((group, Some(members.clone())));
+        for node in members.nodes().iter().rev() {
             if let Node::Group(inside) = node {
-                open.push((inside.clone(), false));
+                open.push((inside.clone(), None));
             }
         }
     }

@@ -100,6 +100,24 @@ async fn a_group_is_tested_at_its_own_url_and_status() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_url_of_the_config_stands_though_it_is_the_default() {
+    let default = concord_common::DEFAULT_TEST_URL;
+    let rig = Rig::new(&config(&[
+        &format!("name: own, type: select, proxies: [a], url: '{default}'"),
+        "name: plain, type: select, proxies: [b]",
+    ]));
+    let groups = ["own", "plain"].map(str::to_owned);
+    let (asked, seen) = (crate::TestUrl::new(OWN_URL), Mutex::new(Vec::new()));
+    let tests = GroupTests::new(rig.out.clone(), &groups, asked, Duration::from_secs(5));
+    let report = |r: concord_common::DelayResult| lock(&seen).push((r.name, r.url, r.value));
+    tests.run(report).await;
+    let seen = seen.into_inner().unwrap();
+    // The fake node speaks no TLS, which the default asks for: only the URL matters here.
+    assert_eq!(last(&seen, default).into_keys().collect::<Vec<_>>(), ["a"]);
+    assert_eq!(last(&seen, OWN_URL), delays(&[("b", 10)]));
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_unpinned_url_test_group_takes_the_fastest_whatever_the_tolerance() {
     let rig = Rig::new(&config(&[
         "name: u, type: url-test, proxies: [a, b, c], url: 'http://own.test/x', tolerance: 5000",

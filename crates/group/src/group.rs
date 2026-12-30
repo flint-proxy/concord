@@ -110,6 +110,8 @@ pub(crate) struct GroupParts {
     pub name: Arc<str>,
     pub policy: Policy,
     pub url: TestUrl,
+    /// The config gives `url`, in the group or in a provider it uses.
+    pub names_url: bool,
     pub expected_text: String,
     pub expected: StatusRanges,
     pub disable_udp: bool,
@@ -268,6 +270,10 @@ impl Group {
 
     pub fn url(&self) -> &TestUrl {
         &self.parts.url
+    }
+
+    pub(crate) fn names_url(&self) -> bool {
+        self.parts.names_url
     }
 
     pub fn expected_text(&self) -> &str {
