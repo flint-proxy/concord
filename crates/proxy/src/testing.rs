@@ -446,6 +446,10 @@ pub(crate) fn test_env_with(nodes: Arc<dyn NodeDialer>) -> DialEnv {
 }
 
 /// The machine's sockets, with a second handle on every UDP one and a network that can go away.
+#[cfg_attr(
+    not(target_vendor = "apple"),
+    allow(dead_code, reason = "only a test for Apple systems fails its sockets")
+)]
 pub(crate) struct WatchedSockets {
     inner: Arc<dyn SocketFactory>,
     pub(crate) offline: AtomicBool,
@@ -453,6 +457,10 @@ pub(crate) struct WatchedSockets {
     pub(crate) udp: Mutex<Vec<std::net::UdpSocket>>,
 }
 
+#[cfg_attr(
+    not(target_vendor = "apple"),
+    allow(dead_code, reason = "only a test for Apple systems fails its sockets")
+)]
 impl WatchedSockets {
     pub(crate) fn env() -> (Arc<Self>, DialEnv) {
         let env = test_env();
