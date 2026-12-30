@@ -107,6 +107,12 @@ async fn a_url_of_the_config_stands_though_it_is_the_default() {
         "name: plain, type: select, proxies: [b]",
     ]));
     let groups = ["own", "plain"].map(str::to_owned);
+    let views = rig.out.views(&Excerpt::default(), None);
+    let listed = |name: &str| match &views.proxies.iter().find(|(n, _)| **n == *name).unwrap().1 {
+        crate::ProxyView::Group(view) => view.test_url.clone(),
+        crate::ProxyView::Node(_) => panic!("{name} is a group"),
+    };
+    assert_eq!([listed("own"), listed("plain")], [default, ""]);
     let (asked, seen) = (crate::TestUrl::new(OWN_URL), Mutex::new(Vec::new()));
     let tests = GroupTests::new(rig.out.clone(), &groups, asked, Duration::from_secs(5));
     let report = |r: concord_common::DelayResult| lock(&seen).push((r.name, r.url, r.value));
