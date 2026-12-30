@@ -153,17 +153,6 @@
       }
     },
     {
-      "name": "config.decrypt",
-      "kind": "unary",
-      "exec": "concurrent",
-      "params": {
-        "$ref": "#/$defs/ConfigDecryptParams"
-      },
-      "result": {
-        "$ref": "#/$defs/TextResult"
-      }
-    },
-    {
       "name": "profile.inspect",
       "kind": "unary",
       "exec": "concurrent",
@@ -179,7 +168,7 @@
       "kind": "unary",
       "exec": "concurrent",
       "params": {
-        "$ref": "#/$defs/Empty"
+        "$ref": "#/$defs/ProxyGroupsParams"
       },
       "result": {
         "$ref": "#/$defs/ProxyGroups"
@@ -286,17 +275,6 @@
       }
     },
     {
-      "name": "convert.subscription",
-      "kind": "unary",
-      "exec": "concurrent",
-      "params": {
-        "$ref": "#/$defs/ConvertSubscriptionParams"
-      },
-      "result": {
-        "$ref": "#/$defs/ProxyList"
-      }
-    },
-    {
       "name": "convert.encodeLinks",
       "kind": "unary",
       "exec": "concurrent",
@@ -363,25 +341,25 @@
       }
     },
     {
-      "name": "provider.healthCheck",
-      "kind": "unary",
-      "exec": "concurrent",
-      "params": {
-        "$ref": "#/$defs/ProviderNameParams"
-      },
-      "result": {
-        "$ref": "#/$defs/Empty"
-      }
-    },
-    {
       "name": "rule.list",
       "kind": "unary",
       "exec": "concurrent",
       "params": {
-        "$ref": "#/$defs/Empty"
+        "$ref": "#/$defs/ListParams"
       },
       "result": {
         "$ref": "#/$defs/RuleList"
+      }
+    },
+    {
+      "name": "rule.match",
+      "kind": "unary",
+      "exec": "concurrent",
+      "params": {
+        "$ref": "#/$defs/RuleMatchParams"
+      },
+      "result": {
+        "$ref": "#/$defs/RuleMatch"
       }
     },
     {
@@ -393,17 +371,6 @@
       },
       "result": {
         "$ref": "#/$defs/TextResult"
-      }
-    },
-    {
-      "name": "ruleSet.compile",
-      "kind": "unary",
-      "exec": "concurrent",
-      "params": {
-        "$ref": "#/$defs/RuleSetCompileParams"
-      },
-      "result": {
-        "$ref": "#/$defs/RuleSetInfo"
       }
     },
     {
@@ -534,6 +501,17 @@
       "exec": "serial",
       "params": {
         "$ref": "#/$defs/NetworkUpdateParams"
+      },
+      "result": {
+        "$ref": "#/$defs/Empty"
+      }
+    },
+    {
+      "name": "network.closeIdle",
+      "kind": "unary",
+      "exec": "concurrent",
+      "params": {
+        "$ref": "#/$defs/Empty"
       },
       "result": {
         "$ref": "#/$defs/Empty"
@@ -727,17 +705,6 @@
         "event": {
           "$ref": "#/$defs/MeshStatus"
         }
-      }
-    },
-    {
-      "name": "mesh.setExitNode",
-      "kind": "unary",
-      "exec": "serial",
-      "params": {
-        "$ref": "#/$defs/MeshExitNodeParams"
-      },
-      "result": {
-        "$ref": "#/$defs/Empty"
       }
     },
     {
@@ -962,7 +929,7 @@
     {
       "kind": "rejected",
       "code": -32011,
-      "fields": "issues, fellBack, reason"
+      "fields": "issues, fellBack, reason, status"
     },
     {
       "kind": "conflict",
@@ -1165,11 +1132,6 @@
         },
         "systemStack": {
           "type": "boolean"
-        },
-        "checksProfileSha256": {
-          "type": "boolean",
-          "description": "A `whole` apply holds the file to the `sha256` it gives. A core without this\nfield ignores the digest.",
-          "default": false
         }
       },
       "required": [
@@ -1312,7 +1274,8 @@
         "rss": {
           "type": "integer",
           "format": "uint64",
-          "minimum": 0
+          "minimum": 0,
+          "description": "Resident bytes of the core's process, the physical footprint on iOS. Zero when the\nsystem gave no figure."
         },
         "process": {
           "anyOf": [
@@ -1391,16 +1354,6 @@
           ],
           "format": "uint64",
           "minimum": 0
-        },
-        "tailscale": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/TailscaleStats"
-            },
-            {
-              "type": "null"
-            }
-          ]
         },
         "tun": {
           "anyOf": [
@@ -1749,19 +1702,6 @@
         "mainTableBytes"
       ]
     },
-    "TailscaleStats": {
-      "type": "object",
-      "properties": {
-        "goBytes": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        }
-      },
-      "required": [
-        "goBytes"
-      ]
-    },
     "TunStats": {
       "type": "object",
       "properties": {
@@ -2083,6 +2023,22 @@
                       "type": "null"
                     }
                   ]
+                },
+                "selectionSeq": {
+                  "description": "The number of the last pick `selection` reflects, as `Picks.seq` counts them: a group\nwhose number is higher in the config in force stays as it was left there, where that\nhas the same `label`. Absent takes `selection` whole.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "label": {
+                  "description": "Names what the config is of to its host, which finds it in `Picks`. Saved with the\napply; a fallback has none.",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [
@@ -2142,6 +2098,22 @@
                     {
                       "type": "null"
                     }
+                  ]
+                },
+                "selectionSeq": {
+                  "description": "The number of the last pick `selection` reflects, as `Picks.seq` counts them: a group\nwhose number is higher in the config in force stays as it was left there, where that\nhas the same `label`. Absent takes `selection` whole.",
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                "label": {
+                  "description": "Names what the config is of to its host, which finds it in `Picks`. Saved with the\napply; a fallback has none.",
+                  "type": [
+                    "string",
+                    "null"
                   ]
                 }
               },
@@ -2264,10 +2236,11 @@
           "type": [
             "string",
             "null"
-          ]
+          ],
+          "description": "The `user:password` the host's own requests carry to the mixed, HTTP and SOCKS\nlisteners over loopback. It passes `authentication`, names no `in-user`, and MITM\nnever takes those connections. Empty, or without a user or a password, clears it; a\nconfig apply keeps it."
         }
       },
-      "description": "The settings only a host gives a core it drives; each means what the field of the\nsame name in `ConfigPatchParams` means, and an absent one keeps the value in force."
+      "description": "The settings only a host gives a core it drives. In an apply or a patch, an absent one\nkeeps the value in force."
     },
     "ControllerCorsPatch": {
       "type": "object",
@@ -2336,31 +2309,17 @@
     "PlatformInput": {
       "type": "object",
       "properties": {
+        "externalController": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "secret": {
           "type": [
             "string",
             "null"
           ]
-        },
-        "hostCredential": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "mitmTrustedCa": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "As `Options.mitmTrustedCa`."
-        },
-        "externalController": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "Where the controller listens and which origins may call it, for a host that has\nsaved nothing yet and starts from its legacy setup; a saved apply keeps its own."
         },
         "externalControllerCors": {
           "anyOf": [
@@ -2371,9 +2330,23 @@
               "type": "null"
             }
           ]
+        },
+        "hostCredential": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The `user:password` the host's own requests carry to the mixed, HTTP and SOCKS\nlisteners over loopback. It passes `authentication`, names no `in-user`, and MITM\nnever takes those connections. Empty, or without a user or a password, clears it; a\nconfig apply keeps it."
+        },
+        "mitmTrustedCa": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "As `Options.mitmTrustedCa`."
         }
       },
-      "description": "What a replay takes from the platform at this start. Nothing here is saved: an absent or\nempty value leaves the controller closed, the loopback credential cleared and no CA\ntrusted, whatever an earlier apply or replay gave."
+      "description": "What a replay takes from the platform at this start. Nothing here is saved: an absent or\nempty value leaves the controller closed, the loopback credential cleared and no CA\ntrusted, whatever an earlier apply or replay gave. The controller's address and origins are\nfor a host that has saved nothing yet and starts from its legacy setup; a saved apply\nkeeps its own."
     },
     "LegacySetup": {
       "type": "object",
@@ -2417,17 +2390,55 @@
             "$ref": "#/$defs/Warning"
           }
         },
-        "digest": {
-          "type": [
-            "string",
-            "null"
+        "replaced": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Picks"
+            },
+            {
+              "type": "null"
+            }
           ],
-          "description": "The SHA-256 of the profile a host's apply saved."
+          "description": "What was picked in the config this one replaced, up to where it did."
         }
       },
       "required": [
         "warnings"
       ]
+    },
+    "Picks": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "seq": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "default": 0
+        },
+        "selection": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "changed": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "default": {}
+        }
+      },
+      "description": "Reads `accepted.json` too. Its numbers are not a `ChangeSeq`."
     },
     "ConfigPatchParams": {
       "type": "object",
@@ -2548,6 +2559,13 @@
             }
           ]
         },
+        "hostCredential": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The `user:password` the host's own requests carry to the mixed, HTTP and SOCKS\nlisteners over loopback. It passes `authentication`, names no `in-user`, and MITM\nnever takes those connections. Empty, or without a user or a password, clears it; a\nconfig apply keeps it."
+        },
         "unifiedDelay": {
           "type": [
             "boolean",
@@ -2563,13 +2581,6 @@
             "type": "string"
           },
           "description": "`user:password` lines."
-        },
-        "hostCredential": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "description": "The `user:password` the host's own requests carry to the mixed, HTTP and SOCKS\nlisteners over loopback. It passes `authentication`, names no `in-user`, and MITM\nnever takes those connections. Empty, or without a user or a password, clears it; a\nconfig apply keeps it."
         },
         "geoAutoUpdate": {
           "type": [
@@ -2850,6 +2861,16 @@
         "fellBack": {
           "type": "boolean",
           "description": "True while the built-in empty fallback is in force after a rejected apply."
+        },
+        "picks": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Picks"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -2992,80 +3013,6 @@
         "message"
       ]
     },
-    "ConfigDecryptParams": {
-      "type": "object",
-      "properties": {
-        "profile": {
-          "$ref": "#/$defs/ProfileRef"
-        },
-        "key": {
-          "type": "string"
-        },
-        "output": {
-          "$ref": "#/$defs/Output",
-          "default": {
-            "inline": true
-          }
-        }
-      },
-      "required": [
-        "profile",
-        "key"
-      ]
-    },
-    "Output": {
-      "anyOf": [
-        {
-          "type": "object",
-          "properties": {
-            "inline": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "inline"
-          ]
-        },
-        {
-          "type": "object",
-          "properties": {
-            "file": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "file"
-          ]
-        }
-      ],
-      "description": "Where a large result goes: back in the response, or into a file the caller\nnames inside the home directory."
-    },
-    "TextResult": {
-      "type": "object",
-      "properties": {
-        "text": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "file": {
-          "type": [
-            "string",
-            "null"
-          ]
-        },
-        "size": {
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint64",
-          "minimum": 0,
-          "description": "Bytes written, for a file output."
-        }
-      }
-    },
     "ProfileParams": {
       "type": "object",
       "properties": {
@@ -3119,6 +3066,33 @@
         "rules"
       ]
     },
+    "ProxyGroupsParams": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The only group in `groups`, by its whole name; `order` still names every one."
+        },
+        "search": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "description": "`search` and `limit` cut each group's `all` by itself."
+    },
     "ProxyGroups": {
       "type": "object",
       "properties": {
@@ -3146,7 +3120,7 @@
         "groups",
         "nodes"
       ],
-      "description": "Group names in display order with `GLOBAL` first, the groups, and every\nnode a group can name."
+      "description": "Group names in display order with `GLOBAL` first, the groups, and every\nnode a group can name. With any of `ProxyGroupsParams`, only the nodes that are still\nin an `all`."
     },
     "GroupInfo": {
       "type": "object",
@@ -3172,6 +3146,15 @@
           "items": {
             "type": "string"
           }
+        },
+        "more": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many members the `limit` left out of `all`."
         },
         "testUrl": {
           "type": "string"
@@ -3217,6 +3200,12 @@
           "type": "string"
         },
         "provider": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "dialerProxy": {
           "type": [
             "string",
             "null"
@@ -3678,29 +3667,6 @@
         "filters"
       ]
     },
-    "ConvertSubscriptionParams": {
-      "type": "object",
-      "properties": {
-        "profile": {
-          "$ref": "#/$defs/ProfileRef"
-        }
-      },
-      "required": [
-        "profile"
-      ]
-    },
-    "ProxyList": {
-      "type": "object",
-      "properties": {
-        "proxies": {
-          "type": "array",
-          "items": true
-        }
-      },
-      "required": [
-        "proxies"
-      ]
-    },
     "EncodeLinksParams": {
       "type": "object",
       "properties": {
@@ -3835,6 +3801,17 @@
             "null"
           ],
           "description": "Rule providers: `yaml`, `text` or `mrs`."
+        },
+        "loadError": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Rule providers: why the last load failed, as its `resourceUpdate` said, while none\nhas succeeded."
+        },
+        "fromModule": {
+          "type": "boolean",
+          "description": "Rule providers: a MITM module brought it, under a name the core made up."
         }
       },
       "required": [
@@ -3884,6 +3861,17 @@
       "properties": {
         "name": {
           "type": "string"
+        },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProviderKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Finds only a listed provider of this kind. Without it, a rule provider comes before\na proxy provider of the same name, unless the rule provider is inline."
         }
       },
       "required": [
@@ -3896,6 +3884,17 @@
         "name": {
           "type": "string"
         },
+        "type": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ProviderKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "As in `ProviderNameParams`."
+        },
         "data": {
           "type": "string"
         }
@@ -3905,6 +3904,26 @@
         "data"
       ]
     },
+    "ListParams": {
+      "type": "object",
+      "properties": {
+        "search": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "description": "`search` keeps the rows with this text in any case and `limit` that many of them, with the\nrest counted in `more`. Without either the answer is whole."
+    },
     "RuleList": {
       "type": "object",
       "properties": {
@@ -3913,6 +3932,14 @@
           "items": {
             "$ref": "#/$defs/RuleEntry"
           }
+        },
+        "more": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
         }
       },
       "required": [
@@ -3930,6 +3957,15 @@
         },
         "target": {
           "type": "string"
+        },
+        "index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "The position in the whole list, given when only a part was asked for."
         }
       },
       "required": [
@@ -3938,6 +3974,129 @@
         "target"
       ],
       "description": "One rule of the main list in force, in match order."
+    },
+    "RuleMatchParams": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string"
+        },
+        "port": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "network": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Network"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "host"
+      ],
+      "description": "`host` is not dialled; the rules' lookup of it is a connection's own."
+    },
+    "Network": {
+      "type": "string",
+      "enum": [
+        "tcp",
+        "udp"
+      ]
+    },
+    "RuleMatch": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/TunnelMode"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "string"
+        },
+        "index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "chains": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "ip": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "unknown": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnknownRule"
+          },
+          "description": "Rules taken not to match, whose condition only a real connection can decide."
+        }
+      },
+      "required": [
+        "mode",
+        "rule",
+        "chains"
+      ]
+    },
+    "UnknownRule": {
+      "type": "object",
+      "properties": {
+        "rule": {
+          "type": "string"
+        },
+        "payload": {
+          "type": "string"
+        },
+        "index": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RuleNeed"
+          }
+        }
+      },
+      "required": [
+        "rule",
+        "needs"
+      ]
+    },
+    "RuleNeed": {
+      "type": "string",
+      "enum": [
+        "process",
+        "source",
+        "inbound",
+        "http",
+        "script"
+      ]
     },
     "RuleSetDumpParams": {
       "type": "object",
@@ -3956,6 +4115,59 @@
         "profile"
       ]
     },
+    "Output": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "inline": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "inline"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "file"
+          ]
+        }
+      ],
+      "description": "Where a large result goes: back in the response, or into a file the caller\nnames inside the home directory."
+    },
+    "TextResult": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "Bytes written, for a file output."
+        }
+      }
+    },
     "RuleSetCompileParams": {
       "type": "object",
       "properties": {
@@ -3967,7 +4179,7 @@
             "string",
             "null"
           ],
-          "description": "Empty compiles the file already stored under that name."
+          "description": "Empty reads the file already stored under that name."
         },
         "refuseEmpty": {
           "type": "boolean",
@@ -4175,6 +4387,15 @@
           ],
           "description": "Send the running `counters` in the deltas. Default true; a client\nthat shows no traffic figures turns them off and the stream carries\nonly opens and closes, each close still with its final totals."
         },
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "List only this many in the snapshot, the newest. Absent lists every one."
+        },
         "credit": {
           "type": [
             "integer",
@@ -4213,6 +4434,15 @@
           "items": {
             "$ref": "#/$defs/ConnectionInfo"
           }
+        },
+        "more": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0,
+          "description": "How many older open connections the `limit` left out. The deltas never have them in\n`opened`, only in `counters` and `closed`, by an id the client was not given."
         }
       },
       "required": [
@@ -4469,13 +4699,6 @@
         "rule",
         "upload",
         "download"
-      ]
-    },
-    "Network": {
-      "type": "string",
-      "enum": [
-        "tcp",
-        "udp"
       ]
     },
     "ConnectionFailure": {
@@ -4737,6 +4960,20 @@
           "type": "boolean",
           "description": "The default network changed: connections over the old one are closed.",
           "default": false
+        },
+        "defaultInterface": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The name of the default network's interface, empty when there is none. Only an Android or\nHarmonyOS host gives it. The joined networks take its presence for a change of link, also\nwithout `interfaceChanged`; the name itself is not read."
+        },
+        "gateway": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The IPv4 address of the default network's router, empty when there is none. Only an\nAndroid or HarmonyOS host gives it: a Tailscale node asks that router to map its port."
         }
       }
     },
@@ -5355,6 +5592,16 @@
             },
             "proxy": {
               "type": "string"
+            },
+            "picks": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Picks"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -5792,23 +6039,6 @@
       ],
       "description": "Options every stream method accepts beside its own parameters."
     },
-    "MeshExitNodeParams": {
-      "type": "object",
-      "properties": {
-        "network": {
-          "$ref": "#/$defs/MeshNetwork"
-        },
-        "exitNode": {
-          "type": "string",
-          "description": "A peer's address or name, `auto:any`, or empty for none."
-        }
-      },
-      "required": [
-        "network",
-        "exitNode"
-      ],
-      "description": "Acts on the node running when the call is served. Success means that node took the\nchoice, even if another replaced it before the reply; the replacement is not changed."
-    },
     "MeshPingParams": {
       "type": "object",
       "properties": {
@@ -5845,7 +6075,7 @@
         },
         "via": {
           "type": "string",
-          "description": "The peer's endpoint for `direct`, the relay's region for `relay`, the peer relay's\nendpoint (`ip:port:vni:<id>`) for `peer`."
+          "description": "The peer's endpoint for `direct`, the relay's region for `relay`."
         }
       },
       "required": [
@@ -5858,8 +6088,7 @@
       "type": "string",
       "enum": [
         "direct",
-        "relay",
-        "peer"
+        "relay"
       ],
       "description": "How a ping reached its peer."
     },
@@ -7767,6 +7996,13 @@
             "null"
           ],
           "description": "The module whose remote files are fetched again; absent, every module's."
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The one file of `name` to fetch again; absent, all of them."
         }
       }
     },
@@ -8643,11 +8879,30 @@
         "response": {
           "type": "boolean",
           "default": false
+        },
+        "offset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "The first byte to give of the body as decoded, its start unless given."
+        },
+        "length": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "How many bytes to give at most, all that follow unless given."
         }
       },
       "required": [
         "id"
-      ]
+      ],
+      "description": "Answers `conflict` `memory_short` where decoding the body takes more than the memory limit\nof the host leaves."
     },
     "MitmBodyResult": {
       "type": "object",
@@ -8671,6 +8926,15 @@
         "data": {
           "type": "string",
           "description": "Base64."
+        },
+        "size": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0,
+          "description": "The bytes of the whole body, where `data` is only a part of it."
         },
         "truncated": {
           "type": "boolean"
@@ -8794,6 +9058,16 @@
                 "null"
               ],
               "description": "A stable subcode, such as `rule_set_empty`, for clients that word the failure themselves."
+            },
+            "status": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint16",
+              "minimum": 0,
+              "maximum": 65535,
+              "description": "The status of the HTTP answer that was refused."
             }
           },
           "required": [

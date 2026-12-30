@@ -26,11 +26,10 @@ pub enum ClientFingerprint {
     Chrome155,
     Firefox120,
     Safari16,
-    None,
 }
 
 impl ClientFingerprint {
-    pub const ALL: [ClientFingerprint; 14] = [
+    pub const ALL: [ClientFingerprint; 13] = [
         Self::Chrome,
         Self::Firefox,
         Self::Safari,
@@ -44,7 +43,6 @@ impl ClientFingerprint {
         Self::Chrome155,
         Self::Firefox120,
         Self::Safari16,
-        Self::None,
     ];
 
     pub fn name(self) -> &'static str {
@@ -62,7 +60,6 @@ impl ClientFingerprint {
             Self::Chrome155 => "chrome155",
             Self::Firefox120 => "firefox120",
             Self::Safari16 => "safari16",
-            Self::None => "none",
         }
     }
 
@@ -82,8 +79,8 @@ impl ClientFingerprint {
         })
     }
 
-    /// The table entry that describes this value, `None` for `Random` and
-    /// `None`, which have no hello of their own.
+    /// The table entry that describes this value, `None` for `Random`, which has no hello of
+    /// its own.
     pub(crate) fn spec(self) -> Option<&'static FingerprintSpec> {
         Some(match self {
             Self::Chrome => &CHROME,
@@ -98,7 +95,7 @@ impl ClientFingerprint {
             Self::Edge => &EDGE,
             Self::Qihoo360 => &QIHOO_360,
             Self::Qq => &QQ,
-            Self::Random | Self::None => return Option::None,
+            Self::Random => return None,
         })
     }
 
@@ -109,7 +106,7 @@ impl ClientFingerprint {
     /// reproducible; REALITY encodes its hello itself and ignores this.
     pub(crate) fn effective(self) -> (ClientFingerprint, Option<&'static str>) {
         match self {
-            Self::Chrome | Self::Chrome120 | Self::None => (self, Option::None),
+            Self::Chrome | Self::Chrome120 | Self::Random => (self, None),
             Self::Chrome155 => (
                 Self::Chrome,
                 Some(
@@ -117,7 +114,6 @@ impl ClientFingerprint {
                      BoringSSL backends; using chrome",
                 ),
             ),
-            Self::Random => (self, Option::None),
             Self::Edge | Self::Qq => (
                 Self::Chrome120,
                 Some("client-fingerprint is approximated by chrome120 on TLS backends"),
@@ -154,9 +150,6 @@ impl FromStr for ClientFingerprint {
     type Err = TlsError;
 
     fn from_str(value: &str) -> Result<Self, TlsError> {
-        if value.is_empty() {
-            return Ok(Self::None);
-        }
         Self::ALL
             .into_iter()
             .find(|fp| fp.name() == value)
@@ -742,10 +735,6 @@ mod tests {
         for fp in ClientFingerprint::ALL {
             assert_eq!(fp.name().parse::<ClientFingerprint>().unwrap(), fp);
         }
-        assert_eq!(
-            "".parse::<ClientFingerprint>().unwrap(),
-            ClientFingerprint::None
-        );
         assert!("netscape".parse::<ClientFingerprint>().is_err());
     }
 
