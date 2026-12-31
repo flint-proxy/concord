@@ -107,6 +107,7 @@ fn mac_list(map: &Map, key: &str) -> Result<MacList> {
 }
 
 const SET_KEYS: [&str; 2] = ["route-address-set", "route-exclude-address-set"];
+const INDEX_KEYS: [&str; 2] = ["iproute2-table-index", "iproute2-rule-index"];
 const FALLBACK_RULE_INDEX: &str = "auto-redirect-iproute2-fallback-rule-index";
 
 /// What mihomo's decoder takes for a key this core does not use.
@@ -120,13 +121,11 @@ enum Takes {
     As(MihomoType),
 }
 
-const UNUSED: [(&str, Takes); 22] = [
+const UNUSED: [(&str, Takes); 20] = [
     ("stack", Takes::As(MihomoType::Name(is_stack))),
     ("dns-mode", Takes::Text),
     ("gso-max-size", Takes::As(MihomoType::UINT32)),
     ("inet6-address", Takes::As(MihomoType::Prefixes)),
-    ("iproute2-table-index", Takes::As(MihomoType::INT)),
-    ("iproute2-rule-index", Takes::As(MihomoType::INT)),
     ("loopback-address", Takes::Addresses),
     // Used, but only where `auto-redirect` runs.
     ("include-mac-address", Takes::Texts),
@@ -319,6 +318,8 @@ impl TunConfig {
 #[derive(Clone, Debug)]
 pub(crate) struct TunFields {
     rest: TunConfig,
+    /// Of `INDEX_KEYS`, which mihomo keeps without a look at their range.
+    indices: [i64; 2],
     /// mihomo keeps one below zero, so whether it refuses the profile hangs on the platform.
     fallback_rule_index: i64,
     deferred: Option<ConfigError>,
@@ -385,18 +386,6 @@ impl TunFields {
             exclude_uid: ints(&mut judge, &mut f, "exclude-uid", u32::MAX.into())?,
             exclude_src_port: ints(&mut judge, &mut f, "exclude-src-port", u16::MAX.into())?,
             exclude_dst_port: ints(&mut judge, &mut f, "exclude-dst-port", u16::MAX.into())?,
-            iproute2_table_index: judge.read(
-                &mut f,
-                "iproute2-table-index",
-                MihomoType::INT,
-                Fields::u32,
-            )?,
-            iproute2_rule_index: judge.read(
-                &mut f,
-                "iproute2-rule-index",
-                MihomoType::INT,
-                Fields::u32,
-            )?,
             auto_redirect: judge.read(&mut f, "auto-redirect", plain, Fields::boolean)?,
             auto_redirect_input_mark: judge.read(
                 &mut f,
@@ -419,8 +408,13 @@ impl TunFields {
             )?,
             ..TunConfig::default()
         };
+        let [table, rule] = INDEX_KEYS;
         Ok(TunFields {
             rest,
+            indices: [
+                judge.read(&mut f, table, int64, Fields::i64)?,
+                judge.read(&mut f, rule, int64, Fields::i64)?,
+            ],
             fallback_rule_index: judge.read(&mut f, FALLBACK_RULE_INDEX, int64, Fields::i64)?,
             deferred: judge.finish(),
         })
@@ -432,6 +426,17 @@ impl TunFields {
             return Err(within(err));
         }
         let mut tun = self.rest;
+        let slots = [&mut tun.iproute2_table_index, &mut tun.iproute2_rule_index];
+        for ((key, value), slot) in INDEX_KEYS.into_iter().zip(self.indices).zip(slots) {
+            match u32::try_from(value) {
+                Ok(index) => *slot = index,
+                Err(_) => report.add(Notice::ignored_key(
+                    Kind::Info("unsupported_key"),
+                    format!("tun.{key}"),
+                    "the value is out of range",
+                )),
+            }
+        }
         let runs = tun.enable && tun.auto_redirect && platform == Platform::Linux;
         match u32::try_from(self.fallback_rule_index) {
             Ok(index) => tun.auto_redirect_iproute2_fallback_rule_index = index,
@@ -568,6 +573,7 @@ mod tests {
             ("include-uid-range", json!(["abc", 1000])),
             ("exclude-mac-address", json!(["abc"])),
             ("iproute2-table-index", json!(-1)),
+            ("iproute2-rule-index", json!(1_u64 << 32)),
             ("route-address-set", json!([7])),
         ] {
             let mut map = tun_defaults();

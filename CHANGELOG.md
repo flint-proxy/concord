@@ -12,9 +12,8 @@
   saved from a recipe.
 - `profile.clearEffect` is gone. Hosts that keep files in `profiles/providers/<id>` under Concord's home delete them
   themselves.
-- `profile.inspect`, `convert.subscription`, `ruleSet.compile` and `provider.healthCheck` are gone. Use
-  `ruleSet.inspect` to learn what a rule set holds and `delay.test` to test a proxy. The Clash API still tests groups and
-  proxy providers.
+- `convert.subscription`, `ruleSet.compile` and `provider.healthCheck` are gone. Use `ruleSet.inspect` to learn what a
+  rule set holds and `delay.test` to test a proxy. The Clash API still tests groups and proxy providers.
 - `mesh.setExitNode` is gone. Set `exit-node` under `mesh.tailscale` and apply the config again.
 - `config.apply` no longer returns `digest`.
 - `config.decrypt` is gone. Encrypted profiles load as before, and the `age` tool decrypts one to plain text.
