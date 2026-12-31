@@ -73,7 +73,7 @@ fn first_bound<T>(
     addr: SocketAddr,
     mut bind: impl FnMut(SocketAddr) -> io::Result<T>,
 ) -> io::Result<T> {
-    if addr.ip() == IpAddr::V6(Ipv6Addr::UNSPECIFIED) {
+    if addr.ip().is_unspecified() {
         concord_platform::bind_wildcard(addr.port(), bind)
     } else {
         bind(addr)
@@ -309,8 +309,16 @@ mod tests {
         let bound = |text| first_bound(listen_address(text).unwrap(), without_ipv6);
         assert_eq!(bound(":1053").unwrap(), "0.0.0.0:1053");
         assert_eq!(bound("[::]:1053").unwrap(), "0.0.0.0:1053");
+        assert_eq!(bound("0.0.0.0:1053").unwrap(), "0.0.0.0:1053");
         assert_eq!(bound("127.0.0.1:1053").unwrap(), "127.0.0.1:1053");
         assert!(bound("[::1]:1053").is_err());
+    }
+
+    #[test]
+    fn an_ipv4_wildcard_takes_both_families_as_go_does() {
+        let any = |addr: SocketAddr| Ok(addr.to_string());
+        let bound = first_bound(listen_address("0.0.0.0:1053").unwrap(), any);
+        assert_eq!(bound.unwrap(), "[::]:1053");
     }
 
     #[tokio::test]
