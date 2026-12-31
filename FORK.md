@@ -26,7 +26,7 @@ It is the counterpart of [flint-proxy/mihomo](https://github.com/flint-proxy/mih
 **Like the browsers and servers of today**
 
 - With REALITY, the `firefox` fingerprint is Firefox 158 and `chrome155` is Chrome 155. Over plain TLS Concord sends
-  fingerprints of Chrome only; see [docs/compatibility.md](docs/compatibility.md).
+  fingerprints of Chrome only.
 - `reality-opts.client-version`, which newer Xray-core servers check.
 - XHTTP keeps the query of `path` as written, upper-cases `uplink-http-method`, takes Xray's defaults for padding and
   drops expired connections from reuse. The record size of VLESS Encryption is Xray's.
@@ -53,7 +53,7 @@ A tag runs `.github/workflows/flint-release.yaml`, which publishes the executabl
 mihomo names its own, with `SHA256SUMS` and a build attestation:
 
 ```sh
-gh attestation verify concord-linux-arm64-4k-v0.1.1-flint.6.gz -R flint-proxy/concord
+gh attestation verify concord-linux-arm64-4k-<tag>.gz -R flint-proxy/concord
 ```
 
 Releases up to `v0.1.1-flint.5` were built before the repository moved here from `oviron`: for them, give
