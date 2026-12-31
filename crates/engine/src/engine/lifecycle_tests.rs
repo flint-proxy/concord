@@ -802,6 +802,16 @@ async fn setup_as_succeeds_while_script_slot_busy_and_isolates_interleaved_modul
     )
     .unwrap();
     std::fs::write(res_dir.join("gen2.js"), "$done({ from: 'gen2' });").unwrap();
+    let held = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    std::fs::write(
+        res_dir.join("held.js"),
+        format!(
+            "$httpClient.get({{ url: 'http://127.0.0.1:{}/', timeout: 60 }}, \
+             (error, response, body) => $done({{ from: error || body }}));",
+            held.local_addr().unwrap().port()
+        ),
+    )
+    .unwrap();
 
     let cfg1 = "\
 mixed-port: 0
@@ -814,7 +824,7 @@ mitm:
     script-memory: 16777216
     capture-bytes: 1048576
   script:
-    - Slow = type=generic, script-path=slow.js
+    - Held = type=generic, script-path=held.js, timeout=60
 rules:
   - MATCH,DIRECT
 ";
@@ -822,13 +832,15 @@ rules:
     engine.host_setup(empty_setup()).await.unwrap();
     engine.start_listeners().await;
 
-    // Occupy the sole QuickJS script slot with a live running script.
-    let slow_run = tokio::spawn({
+    // Occupy the sole QuickJS script slot with a live script, which runs until its request is
+    // answered.
+    let held_run = tokio::spawn({
         let engine = engine.clone();
-        async move { engine.mitm().run_script("Slow").await }
+        async move { engine.mitm().run_script("Held").await }
     });
-    tokio::time::sleep(Duration::from_millis(40)).await;
-    assert!(!slow_run.is_finished());
+    let (mut held_request, _) = timeout(PATIENCE, held.accept()).await.unwrap().unwrap();
+    let read = timeout(PATIENCE, held_request.read(&mut [0; 1024])).await;
+    assert_ne!(read.unwrap().unwrap(), 0);
 
     // Real Engine::setup must succeed immediately while the sole slot is busy, then install
     // Gen2 automatically once the busy script finishes.
@@ -848,15 +860,18 @@ rules:
   - MATCH,DIRECT
 ";
     std::fs::write(home.path().join("config.yaml"), cfg2).unwrap();
-    let started = std::time::Instant::now();
-    engine
-        .host_setup(empty_setup())
+    timeout(PATIENCE, engine.host_setup(empty_setup()))
         .await
-        .expect("setup must commit immediately even while script pool is busy");
-    assert!(started.elapsed() < Duration::from_millis(180));
+        .expect("setup waited for the busy script slot")
+        .unwrap();
+    assert!(!held_run.is_finished());
 
-    let slow_out = slow_run.await.unwrap().unwrap();
-    assert_eq!(slow_out.result, r#"{"from":"slow"}"#);
+    held_request
+        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\nConnection: close\r\n\r\nheld")
+        .await
+        .unwrap();
+    let held_out = timeout(PATIENCE, held_run).await.unwrap().unwrap().unwrap();
+    assert_eq!(held_out.result, r#"{"from":"held"}"#);
     let gen2_out = timeout(PATIENCE, async {
         loop {
             if let Ok(out) = engine.mitm().run_script("Gen2").await {
