@@ -57,10 +57,10 @@ jobs:
             sha256: 93fcfc5e8d28096941df04c3c5bc56b653d8aa81f8634671f236e0f443a451b6
             qemu: mipsel
           - name: darwin-arm64
-            os: macos-latest
+            os: macos-26
             target: aarch64-apple-darwin
           - name: darwin-amd64
-            os: macos-latest
+            os: macos-26
             target: x86_64-apple-darwin
           - name: windows-amd64
             os: windows-latest
