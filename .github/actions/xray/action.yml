@@ -16,8 +16,8 @@ runs:
     - name: Fetch Xray
       shell: bash
       env:
-        XRAY_VERSION: v26.11.9
-        XRAY_SHA256_X64: b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82
+        XRAY_VERSION: v26.12.31
+        XRAY_SHA256_X64: 0bbcb82064445b3bac014f36769a5edb0450572648663980b37348c4ecd2b6dd
       run: |
         asset=Xray-linux-64.zip
         download=$RUNNER_TEMP/xray-dl/$asset

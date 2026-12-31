@@ -127,6 +127,17 @@ fn mlkem768_keys(binary: &Path) -> (String, String) {
 }
 
 fn start_reality(binary: &Path, dir: &Path, inbounds: &[(u16, String)]) -> Xray {
+    let unlimited = vec![json!({}); inbounds.len()];
+    start_reality_with(binary, dir, inbounds, &unlimited)
+}
+
+/// `limits` are more keys of `realitySettings`, one object for each inbound.
+fn start_reality_with(
+    binary: &Path,
+    dir: &Path,
+    inbounds: &[(u16, String)],
+    limits: &[serde_json::Value],
+) -> Xray {
     let certs = certs(dir);
     let cover = port_to_bind_later();
     let mut config = json!({
@@ -140,8 +151,8 @@ fn start_reality(binary: &Path, dir: &Path, inbounds: &[(u16, String)]) -> Xray 
         }],
         "outbounds": [{"protocol": "freedom", "settings": {"finalRules": [{"action": "allow"}]}}],
     });
-    for (port, decryption) in inbounds {
-        config["inbounds"].as_array_mut().unwrap().push(json!({
+    for ((port, decryption), limits) in inbounds.iter().zip(limits) {
+        let mut inbound = json!({
             "listen": "127.0.0.1", "port": port, "protocol": "vless",
             "settings": {
                 "clients": [{"id": UUID, "flow": "xtls-rprx-vision"}],
@@ -153,7 +164,12 @@ fn start_reality(binary: &Path, dir: &Path, inbounds: &[(u16, String)]) -> Xray 
                 "privateKey": REALITY_PRIVATE,
                 "shortIds": ["0123456789abcdef"],
             }}
-        }));
+        });
+        let settings = inbound["streamSettings"]["realitySettings"]
+            .as_object_mut()
+            .unwrap();
+        settings.extend(limits.as_object().unwrap().clone());
+        config["inbounds"].as_array_mut().unwrap().push(inbound);
     }
     let path = dir.join("xray.json");
     std::fs::write(&path, serde_json::to_vec_pretty(&config).unwrap()).unwrap();
@@ -242,6 +258,71 @@ async fn reality_browser_fingerprints_talk_to_xray() {
             match tcp_round_trip(&*outbound, &env(), echo).await {
                 Ok(()) => println!("xray-reality {case}: ok"),
                 Err(err) => failures.push(format!("{case}: {err}")),
+            }
+            outbound.reset_sessions();
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{}\n{}",
+        failures.join("\n"),
+        std::fs::read_to_string(&peer.log).unwrap()
+    );
+}
+
+#[tokio::test]
+#[ignore = "needs CONCORD_XRAY"]
+async fn reality_client_versions_meet_the_limits_of_xray() {
+    let binary = PathBuf::from(concord_test_support::peer("CONCORD_XRAY"));
+    let limits = [
+        json!({}),
+        // What Xray v26.7.11 and v26.7.28 set by themselves.
+        json!({"minClientVer": "26.3.27"}),
+        json!({"maxClientVer": "25.12.31"}),
+    ];
+    let inbounds: Vec<_> = limits
+        .iter()
+        .map(|_| (port_to_bind_later(), "none".to_string()))
+        .collect();
+    let dir = tempfile::tempdir().unwrap();
+    let mut peer = start_reality_with(&binary, dir.path(), &inbounds, &limits);
+    wait_reality(&mut peer, &inbounds).await;
+    let echo = tcp_echo().await;
+    let mut failures = Vec::new();
+    for (client_version, lets_in) in [
+        (None, [true, true, false]),
+        (Some("26.12.31"), [true, true, false]),
+        (Some("1.8.2"), [true, false, true]),
+    ] {
+        for (((port, _), limits), lets_in) in inbounds.iter().zip(&limits).zip(lets_in) {
+            let mut node = proxy(
+                "xray-reality",
+                "vless",
+                *port,
+                json!({
+                    "uuid": UUID, "flow": "xtls-rprx-vision", "tls": true, "servername": "localhost",
+                    "client-fingerprint": "chrome",
+                    "reality-opts": {
+                        "public-key": REALITY_PUBLIC, "short-id": "0123456789abcdef",
+                        "support-x25519mlkem768": true,
+                    },
+                }),
+            );
+            if let Some(version) = client_version {
+                node["reality-opts"]["client-version"] = json!(version);
+            }
+            let def = parse_proxy(node.as_object().unwrap(), &Capabilities::full()).unwrap();
+            let outbound = build_outbound(
+                &def,
+                &BuildCtx::new(
+                    TrustStore::new(b"", vec![]),
+                    concord_common::Tasks::current(Default::default(), Default::default()),
+                ),
+            )
+            .unwrap();
+            let result = tcp_round_trip(&*outbound, &env(), echo).await;
+            if result.is_ok() != lets_in {
+                failures.push(format!("{client_version:?} at {limits}: {result:?}"));
             }
             outbound.reset_sessions();
         }

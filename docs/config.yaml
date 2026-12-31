@@ -730,8 +730,9 @@ proxies:
       short-id: "0123456789abcdef"
       # Offer the post-quantum key exchange.
       support-x25519mlkem768: false
-      # The Xray version the client names to the server, `x.y.z`; unset names 1.8.2.
-      #client-version: "26.12.22"
+      # The Xray version the client names to the server, `x.y.z`; unset names 26.12.31. A server
+      # refuses versions under its `minClientVer` or over its `maxClientVer`.
+      #client-version: "26.12.31"
   # ShadowTLS, on vmess, vless, trojan and anytls: the handshake is one with a real website.
   - name: ShadowTLS
     type: vless

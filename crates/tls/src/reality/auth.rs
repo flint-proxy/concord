@@ -5,8 +5,9 @@ use super::hello::SESSION_ID_LEN;
 use crate::tls13::schedule::{Hash, expand_into, extract};
 
 pub(crate) const AUTH_KEY_LEN: usize = 32;
-/// Client version bytes sealed ahead of timestamp and short ID (mihomo `component/tls/reality.go:74-76`).
-pub(crate) const CLIENT_VERSION: [u8; 3] = [1, 8, 2];
+/// The Xray version sealed ahead of timestamp and short ID when `client-version` is unset. mihomo seals 1.8.2
+/// (`component/tls/reality.go:74-76`), which a server with `minClientVer` passes on to its cover site.
+pub(crate) const CLIENT_VERSION: [u8; 3] = [26, 12, 31];
 const SALT_LEN: usize = 20;
 const NONCE_LEN: usize = 12;
 const PLAINTEXT_LEN: usize = 16;
