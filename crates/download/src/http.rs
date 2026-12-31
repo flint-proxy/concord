@@ -12,6 +12,7 @@ use http_body_util::{BodyExt, Full};
 use hyper::body::Incoming;
 use hyper::client::conn::http1;
 use hyper_util::rt::TokioIo;
+use tokio::io::AsyncWriteExt;
 use tokio_util::task::AbortOnDropHandle;
 
 #[derive(Debug, thiserror::Error)]
@@ -165,7 +166,10 @@ async fn handshake(io: BoxStream, target: &Target, tasks: &Tasks) -> Result<Conn
         .await
         .map_err(protocol)?;
     let driver = Arc::new(AbortOnDropHandle::new(tasks.spawn(async move {
-        let _ = conn.await;
+        // It lets go of the sender first, so a request made while the stream closes fails at once.
+        if let Ok(parts) = conn.without_shutdown().await {
+            let _ = parts.io.into_inner().shutdown().await;
+        }
     })));
     Ok(Connection {
         sender,
@@ -184,6 +188,7 @@ impl Connection {
     }
 
     /// Redirects are not followed. A body longer than `limit` is an error once it is read.
+    /// Waits for the previous answer to end: its body has to be read or dropped first.
     pub async fn open(
         &mut self,
         method: Method,
@@ -202,6 +207,9 @@ impl Connection {
             builder = builder.header(name.as_str(), value.as_str());
         }
         let request = builder.body(Full::new(body)).map_err(protocol)?;
+        // The driver hands an answer over before it takes the next request, and hyper refuses one
+        // sent in between.
+        self.sender.ready().await.map_err(protocol)?;
         let response = self.sender.send_request(request).await.map_err(protocol)?;
         let (parts, body) = response.into_parts();
         Ok(Streaming {
@@ -216,7 +224,11 @@ impl Connection {
 
 #[cfg(test)]
 mod tests {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt, duplex};
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+
+    use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf, duplex};
+    use tokio::sync::Notify;
 
     use super::*;
 
@@ -273,6 +285,71 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(response.status, 204);
+        }
+    }
+
+    /// Holds the driver between handing an answer over and taking the next request, where it
+    /// reads once more to see that the connection is idle.
+    struct SlowOnceAnswered {
+        inner: tokio::io::DuplexStream,
+        answered: bool,
+    }
+
+    impl AsyncRead for SlowOnceAnswered {
+        fn poll_read(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &mut ReadBuf<'_>,
+        ) -> Poll<io::Result<()>> {
+            if self.answered {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            let read = Pin::new(&mut self.inner).poll_read(cx, buf);
+            self.answered |= read.is_ready();
+            read
+        }
+    }
+
+    impl AsyncWrite for SlowOnceAnswered {
+        fn poll_write(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            Pin::new(&mut self.inner).poll_write(cx, buf)
+        }
+
+        fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.inner).poll_flush(cx)
+        }
+
+        fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.inner).poll_shutdown(cx)
+        }
+    }
+
+    impl concord_common::Stream for SlowOnceAnswered {}
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 1)]
+    async fn a_request_waits_until_the_connection_takes_it() {
+        let (client, mut server) = duplex(4096);
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 1024];
+            while server.read(&mut buf).await.is_ok_and(|read| read > 0) {
+                let answer = b"HTTP/1.1 204 No Content\r\n\r\n";
+                server.write_all(answer).await.unwrap();
+            }
+        });
+        let target = Target::parse("http://probe.test/generate_204").unwrap();
+        let slow = SlowOnceAnswered {
+            inner: client,
+            answered: false,
+        };
+        let tasks = concord_common::Tasks::current(Default::default(), Default::default());
+        let mut conn = handshake(Box::new(slow), &target, &tasks).await.unwrap();
+        for _ in 0..3 {
+            let opened = conn.open(Method::HEAD, &[], Bytes::new(), 1024).await;
+            assert_eq!(opened.unwrap().status, 204);
         }
     }
 
@@ -418,55 +495,73 @@ mod tests {
         );
     }
 
+    struct StuckShutdown {
+        inner: tokio::io::DuplexStream,
+        dropped: Arc<Notify>,
+    }
+
+    impl Drop for StuckShutdown {
+        fn drop(&mut self) {
+            self.dropped.notify_one();
+        }
+    }
+
+    impl AsyncRead for StuckShutdown {
+        fn poll_read(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &mut ReadBuf<'_>,
+        ) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.inner).poll_read(cx, buf)
+        }
+    }
+
+    impl AsyncWrite for StuckShutdown {
+        fn poll_write(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            buf: &[u8],
+        ) -> Poll<io::Result<usize>> {
+            Pin::new(&mut self.inner).poll_write(cx, buf)
+        }
+        fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Pin::new(&mut self.inner).poll_flush(cx)
+        }
+        fn poll_shutdown(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+            Poll::Pending
+        }
+    }
+
+    impl concord_common::Stream for StuckShutdown {}
+
+    #[tokio::test]
+    async fn a_request_after_the_last_answer_fails_while_the_stream_still_closes() {
+        let (client, mut server) = duplex(4096);
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 1024];
+            let _ = server.read(&mut buf).await;
+            let answer = b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n";
+            server.write_all(answer).await.unwrap();
+            std::future::pending::<()>().await;
+        });
+        let target = Target::parse("http://probe.test/generate_204").unwrap();
+        let stuck = StuckShutdown {
+            inner: client,
+            dropped: Arc::default(),
+        };
+        let tasks = concord_common::Tasks::current(Default::default(), Default::default());
+        let mut conn = handshake(Box::new(stuck), &target, &tasks).await.unwrap();
+        let first = conn.open(Method::HEAD, &[], Bytes::new(), 1024).await;
+        assert_eq!(first.unwrap().status, 204);
+        let second = conn.open(Method::HEAD, &[], Bytes::new(), 1024);
+        let second = tokio::time::timeout(std::time::Duration::from_secs(5), second).await;
+        assert!(second.expect("waited for the stream to close").is_err());
+    }
+
     #[tokio::test]
     async fn dropping_connection_aborts_driver_stuck_in_poll_shutdown() {
-        use std::pin::Pin;
-        use std::task::{Context, Poll};
-        use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-        use tokio::sync::Notify;
         use tokio_util::sync::CancellationToken;
         use tokio_util::task::TaskTracker;
-
-        struct StuckShutdown {
-            inner: tokio::io::DuplexStream,
-            dropped: Arc<Notify>,
-        }
-        impl Drop for StuckShutdown {
-            fn drop(&mut self) {
-                self.dropped.notify_one();
-            }
-        }
-        impl AsyncRead for StuckShutdown {
-            fn poll_read(
-                mut self: Pin<&mut Self>,
-                cx: &mut Context<'_>,
-                buf: &mut ReadBuf<'_>,
-            ) -> Poll<std::io::Result<()>> {
-                Pin::new(&mut self.inner).poll_read(cx, buf)
-            }
-        }
-        impl AsyncWrite for StuckShutdown {
-            fn poll_write(
-                mut self: Pin<&mut Self>,
-                cx: &mut Context<'_>,
-                buf: &[u8],
-            ) -> Poll<std::io::Result<usize>> {
-                Pin::new(&mut self.inner).poll_write(cx, buf)
-            }
-            fn poll_flush(
-                mut self: Pin<&mut Self>,
-                cx: &mut Context<'_>,
-            ) -> Poll<std::io::Result<()>> {
-                Pin::new(&mut self.inner).poll_flush(cx)
-            }
-            fn poll_shutdown(
-                self: Pin<&mut Self>,
-                _cx: &mut Context<'_>,
-            ) -> Poll<std::io::Result<()>> {
-                Poll::Pending
-            }
-        }
-        impl concord_common::Stream for StuckShutdown {}
 
         let tracker = TaskTracker::new();
         let stop = CancellationToken::new();

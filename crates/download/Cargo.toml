@@ -28,7 +28,7 @@ thiserror = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["rt", "macros", "time", "sync"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time", "sync"] }
 tempfile = { workspace = true }
 
 [lints]

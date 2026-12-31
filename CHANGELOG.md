@@ -172,6 +172,8 @@
 
 - `0.0.0.0` in `dns.listen` and `bind-address` listens on IPv6 as well as IPv4, as in mihomo. Only IPv4 clients were
   answered before, so a router that sends the DNS queries of its IPv6 clients to that port got no answers.
+- A delay test no longer loses its second request when the first is answered at once. With `unified-delay` it showed the
+  time with the handshake, and `concord-flint` failed with `operation was canceled`.
 - Provider downloads send the user name and password of a URL as basic authorization, as mihomo does. They replace
   an `Authorization` set in `header`, and a redirect to another origin drops them.
 - `ruleSet.inspect` can download a rule set before the first `config.apply`.
