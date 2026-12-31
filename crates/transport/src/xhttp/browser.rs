@@ -51,6 +51,15 @@ pub(crate) struct Browser {
     curl_ua: String,
 }
 
+/// The version of a browser that released `version` on day `released`. Chrome and Firefox release
+/// every two weeks since September 2026, with a longer pause at the end of the year: 16 days for a
+/// version and a week for the rollout never name one that is not out yet. `late`, from 0 to 1,
+/// takes off up to 6 weeks for users that update late.
+fn two_week_version(version: i64, released: i64, today: i64, late: f64) -> i64 {
+    let days = today - released - 7 - (late * 42.0).floor() as i64;
+    version + days.max(0) / 16
+}
+
 fn squared(rng: &mut impl RngExt) -> f64 {
     let x: f64 = rng.random();
     x * x
@@ -69,9 +78,8 @@ impl Browser {
         let mut rng = rand::rng();
         let today = now_secs.div_euclid(86_400);
 
-        let chrome_start = days_from_civil(2026, 1, 13);
-        let diff = today - chrome_start - 35 - (squared(&mut rng) * 105.0).floor() as i64;
-        let chrome_major = (144 + diff / 35).max(144);
+        let released = days_from_civil(2026, 9, 8);
+        let chrome_major = two_week_version(153, released, today, squared(&mut rng));
         let chrome_ua = format!(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/{chrome_major}.0.0.0 Safari/537.36"
         );
@@ -80,9 +88,8 @@ impl Browser {
         let diff = today - curl_start - 60 - (squared(&mut rng) * 165.0).floor() as i64;
         let curl_ua = format!("curl/8.{}.0", diff / 57);
 
-        let firefox_start = days_from_civil(2024, 7, 29);
-        let diff = today - firefox_start - 25 - (squared(&mut rng) * 50.0).floor() as i64;
-        let firefox = diff / 30 + 128;
+        let released = days_from_civil(2026, 9, 1);
+        let firefox = two_week_version(155, released, today, squared(&mut rng));
         let firefox_ua = format!(
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:{firefox}.0) Gecko/20100101 Firefox/{firefox}.0"
         );
@@ -104,7 +111,7 @@ impl Browser {
 
         Browser {
             chrome_major,
-            edge_ua: format!("{chrome_ua}Edg/{chrome_major}.0.0.0"),
+            edge_ua: format!("{chrome_ua} Edg/{chrome_major}.0.0.0"),
             chrome_ua,
             firefox_ua,
             safari_ua,
@@ -153,8 +160,7 @@ impl Browser {
             "edge" => hints(headers, "Microsoft Edge", &self.edge_ua),
             "firefox" => {
                 headers.set("User-Agent", &self.firefox_ua);
-                headers.set_exact("DNT", "1");
-                headers.set("Accept-Language", "en-US,en;q=0.5");
+                headers.set("Accept-Language", "en-US,en;q=0.9");
             }
             "safari" => {
                 headers.set("User-Agent", &self.safari_ua);
@@ -176,7 +182,7 @@ impl Browser {
         if headers.get("Priority").is_none() {
             match browser {
                 "chrome" | "edge" => headers.set("Priority", "u=1, i"),
-                "firefox" => headers.set("Priority", "u=4"),
+                "firefox" => {}
                 _ => headers.set("Priority", "u=3, i"),
             }
         }
@@ -223,7 +229,7 @@ mod tests {
     #[test]
     fn default_headers_are_a_chrome_fetch() {
         let browser = Browser::at(days_from_civil(2026, 10, 31) * 86_400);
-        assert!(browser.chrome_major >= 144);
+        assert!(browser.chrome_major >= 153);
         let mut headers = HeaderMap::default();
         browser.apply_fetch_defaults(&mut headers);
         assert!(headers.get("User-Agent").unwrap().contains("Chrome/"));
@@ -240,9 +246,20 @@ mod tests {
     fn a_clock_behind_the_first_version_keeps_that_version() {
         for now in [0, days_from_civil(2020, 1, 1) * 86_400] {
             let browser = Browser::at(now);
-            assert_eq!(browser.chrome_major, 144);
-            assert!(browser.chrome_ua.contains("Chrome/144.0.0.0"));
+            assert_eq!(browser.chrome_major, 153);
+            assert!(browser.chrome_ua.contains("Chrome/153.0.0.0"));
+            assert!(browser.firefox_ua.contains("Firefox/155.0"));
+            assert!(browser.edge_ua.contains("Safari/537.36 Edg/153.0.0.0"));
         }
+    }
+
+    #[test]
+    fn a_browser_version_follows_the_two_week_releases() {
+        let released = days_from_civil(2026, 9, 8);
+        let today = days_from_civil(2026, 12, 22); // Chrome 160 is stable
+        assert_eq!(two_week_version(153, released, today, 0.0), 159);
+        assert_eq!(two_week_version(153, released, today, 0.999), 156);
+        assert_eq!(two_week_version(153, released, released, 0.5), 153);
     }
 
     #[test]
@@ -269,6 +286,9 @@ mod tests {
         headers.set("User-Agent", "firefox");
         browser.apply_fetch_defaults(&mut headers);
         assert!(headers.get("User-Agent").unwrap().contains("Firefox/"));
-        assert_eq!(headers.get("Priority"), Some("u=4"));
+        assert_eq!(headers.get("Accept-Language"), Some("en-US,en;q=0.9"));
+        for name in ["DNT", "Priority", "Sec-CH-UA"] {
+            assert!(headers.get(name).is_none(), "{name}");
+        }
     }
 }
