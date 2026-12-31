@@ -7,7 +7,7 @@ use concord_config::proxy::{
     DEFAULT_ALPN, GrpcOpts, H2Opts, HttpOpts, ProxyDef, ShadowTlsLayer, ShadowTlsOpts, TlsOpts,
     Transport, WsOpts, XhttpDownload as XhttpDownloadOpts, XhttpOpts,
 };
-use concord_tls::TlsConnector;
+use concord_tls::{ClientFingerprint, TlsConnector};
 use concord_transport::{
     DialFn, GrpcOptions, GunClient, H2Options, HttpOptions, Layer, ShadowTlsClient,
     ShadowTlsOptions, TransportStack, WS_ALPN, WsOptions, XhttpClient, XhttpDial, XhttpDownload,
@@ -18,7 +18,7 @@ mod xhttp_quic;
 
 use crate::ctx::{BuildCtx, BuildError};
 use crate::node::{Egress, Link};
-use crate::tlsmap::{TlsSpec, connector, has_client_fingerprint, tls_options};
+use crate::tlsmap::{TlsSpec, client_fingerprint, connector, has_client_fingerprint, tls_options};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Flavor {
@@ -465,6 +465,27 @@ fn headers(map: &indexmap::IndexMap<String, String>) -> Vec<(String, String)> {
         .collect()
 }
 
+/// The headers of one xhttp side. Without a `User-Agent` of the profile they name the browser of
+/// the ClientHello, as Xray v26.12.31 does. Only REALITY sends the hello of Firefox or Safari:
+/// BoringSSL replaces it with Chrome's, which is also the default of the transport.
+fn xhttp_headers(map: &indexmap::IndexMap<String, String>, tls: &TlsOpts) -> Vec<(String, String)> {
+    let mut headers = headers(map);
+    let named = headers
+        .iter()
+        .any(|(key, _)| key.eq_ignore_ascii_case("user-agent"));
+    if named || !tls.is_reality() {
+        return headers;
+    }
+    let browser =
+        match client_fingerprint(&tls.client_fingerprint).map(ClientFingerprint::resolve_random) {
+            Some(ClientFingerprint::Firefox | ClientFingerprint::Firefox120) => "firefox",
+            Some(ClientFingerprint::Safari | ClientFingerprint::Safari16) => "safari",
+            _ => return headers,
+        };
+    headers.push(("User-Agent".to_string(), browser.to_string()));
+    headers
+}
+
 /// A dial function for one side of an xhttp client and whether it speaks HTTP/1.1.
 fn xhttp_dial(
     egress: &Egress,
@@ -567,7 +588,7 @@ fn xhttp_layer(
             let side = XhttpSide {
                 host: request_host(explicit, &side.server_name, host),
                 path: ds.path.clone().unwrap_or_else(|| opts.path.clone()),
-                headers: headers(ds.headers.as_ref().unwrap_or(&opts.headers)),
+                headers: xhttp_headers(ds.headers.as_ref().unwrap_or(&opts.headers), &side),
                 stream_window: ds
                     .max_receive_buffer_per_stream
                     .unwrap_or(opts.max_receive_buffer_per_stream),
@@ -581,7 +602,7 @@ fn xhttp_layer(
         side: XhttpSide {
             host: request_host(&opts.host, &tls.server_name, server),
             path: opts.path.clone(),
-            headers: headers(&opts.headers),
+            headers: xhttp_headers(&opts.headers, tls),
             reuse: opts.reuse.clone(),
             stream_window: opts.max_receive_buffer_per_stream,
             http1,
@@ -872,6 +893,34 @@ mod tests {
             "network": "xhttp", "xhttp-opts": {"path": "/x"}
         }))
         .unwrap();
+    }
+
+    #[test]
+    fn xhttp_headers_name_the_browser_of_the_client_hello() {
+        let agent = |fingerprint: &str, reality: bool, headers: Value| {
+            let mut extra = json!({"client-fingerprint": fingerprint, "network": "xhttp",
+                "xhttp-opts": {"path": "/x", "headers": headers}});
+            if reality {
+                extra["reality-opts"] = json!({"public-key": "A".repeat(43)});
+            }
+            let node = json!({"name": "n", "type": "vless", "server": "127.0.0.1", "port": 443,
+                "uuid": "b831381d-6324-4d53-ad4f-8cda48b30811", "tls": true});
+            let def = def_of(node, extra).unwrap();
+            let ProxyKind::Vless(vless) = &def.kind else {
+                panic!("not vless");
+            };
+            let super::Transport::Xhttp(opts) = &vless.transport else {
+                panic!("not xhttp");
+            };
+            super::xhttp_headers(&opts.headers, &vless.tls)
+        };
+        let named = |value: &str| vec![("User-Agent".to_string(), value.to_string())];
+        assert_eq!(agent("firefox", true, json!({})), named("firefox"));
+        assert_eq!(agent("safari16", true, json!({})), named("safari"));
+        assert_eq!(agent("chrome", true, json!({})), []);
+        assert_eq!(agent("firefox", false, json!({})), []);
+        let own = json!({"User-Agent": "own"});
+        assert_eq!(agent("firefox", true, own), named("own"));
     }
 
     /// The `dialer-proxy` `hop`: it holds `wait` dials until all are in flight and
