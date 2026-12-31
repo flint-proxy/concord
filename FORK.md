@@ -19,6 +19,8 @@ It is the counterpart of [oviron/mihomo](https://github.com/oviron/mihomo): eith
 - mihomo's command line: `-d`, `-f`, `-t`, `-v`, `CLASH_HOME_DIR`, `CLASH_CONFIG_FILE`. The profile is run where it is
   and never rewritten. See [In Place Of mihomo](docs/usage.md#in-place-of-mihomo).
 - `external-ui-url`: an empty `external-ui` is filled with a dashboard, and `POST /upgrade/ui` updates it.
+- `GeoIP.dat` with `geodata-mode: true`, for lists that exist only in that format.
+- A first profile that cannot run ends the process, so the firewall rules around it are taken back.
 
 **Like the browsers and servers of today**
 

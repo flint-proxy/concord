@@ -210,7 +210,7 @@ async fn load(control: &Control, options: &Options, home: &Path) -> Result<(), S
                     fell_back: Some(true),
                     ..
                 }
-            ) =>
+            ) && !options.keep_profile =>
         {
             eprintln!(
                 "[ERROR] {}: {err}; running the built-in default",

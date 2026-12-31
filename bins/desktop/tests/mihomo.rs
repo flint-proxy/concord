@@ -249,6 +249,27 @@ fn a_test_refuses_what_a_start_would_refuse_of_the_dashboard() {
     );
 }
 
+/// A router package takes its firewall rules back once the core is gone.
+#[test]
+fn a_profile_that_cannot_be_built_ends_the_core() {
+    let dir = tempfile::tempdir().unwrap();
+    let port = port_to_bind_later();
+    let from = origin(vec![b"not a database".to_vec()]);
+    let profile = format!(
+        "external-controller: 127.0.0.1:{port}\ngeodata-mode: true\n\
+         geox-url: {{geoip: 'http://127.0.0.1:{from}/geoip.dat'}}\n\
+         rules: ['GEOIP,zkeenip,DIRECT', 'MATCH,DIRECT']\n"
+    );
+    std::fs::write(dir.path().join("config.yaml"), profile).unwrap();
+    let mut core = start(
+        command(&installed_as_mihomo(dir.path()))
+            .arg("-d")
+            .arg(dir.path()),
+    );
+    let status = until("the core ends", || core.0.try_wait().unwrap());
+    assert_eq!(status.code(), Some(1));
+}
+
 #[test]
 fn a_dashboard_is_never_unpacked_over_the_home_directory() {
     let dir = tempfile::tempdir().unwrap();
