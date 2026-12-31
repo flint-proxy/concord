@@ -553,12 +553,11 @@ async fn a_client_outlives_a_stop_until_the_users_it_came_in_by_change() {
 async fn shadow_tls_listeners_serve_concord_clients_past_a_real_handshake() {
     let tcp = tcp_echo().await;
     let udp = udp_echo().await;
-    // A v2 client cannot tell a ticket that comes after its handshake from the listener's data,
-    // as sing-shadowtls cannot.
-    let ((decoy, _, _), (silent_decoy, _, _)) = tokio::join!(tls13_echo(2), tls13_echo(0));
+    let (decoy, _, _) = tls13_echo(2).await;
+    // A v2 client reads a ticket that comes after its handshake as data.
+    let (ticketless, _, _) = tls13_echo(0).await;
     let port = port_to_bind_later();
     let handshake = format!("handshake: {{dest: '{decoy}', proxy: DIRECT}}");
-    let v2_handshake = format!("handshake: {{dest: '{silent_decoy}', proxy: DIRECT}}");
     let v3 = format!(
         "shadow-tls: {{enable: true, version: 3, users: [{{name: sam, password: one}}], {handshake}}}"
     );
@@ -585,7 +584,7 @@ async fn shadow_tls_listeners_serve_concord_clients_past_a_real_handshake() {
         ),
         (
             format!(
-                "{{name: in, type: vmess, listen: 127.0.0.1, port: {port}, ws-path: /ws, users: [{{uuid: {UUID}, alterId: 0}}], shadow-tls: {{enable: true, version: 2, password: pw, {v2_handshake}}}}}"
+                "{{name: in, type: vmess, listen: 127.0.0.1, port: {port}, ws-path: /ws, users: [{{uuid: {UUID}, alterId: 0}}], shadow-tls: {{enable: true, version: 2, password: pw, handshake: {{dest: '{ticketless}', proxy: DIRECT}}}}}}"
             ),
             format!(
                 "{{name: out, type: vmess, server: 127.0.0.1, port: {port}, uuid: {UUID}, alterId: 0, cipher: auto, udp: true, tls: true, {decoy_tls}, network: ws, ws-opts: {{path: /ws}}, shadow-tls-opts: {{password: pw, version: 2}}}}"
@@ -678,10 +677,11 @@ async fn serves_in_a_profile(
     .await
     .unwrap_or_else(|err| panic!("{listener}: {err:?}"));
     rig.engine.start_listeners().await;
+    assert_eq!(rig.engine.faults(), [], "{listener}: did not start");
 
     let mut stream = socks_connect(rig.mixed, tcp)
         .await
-        .unwrap_or_else(|err| panic!("{listener}: {err}"));
+        .unwrap_or_else(|err| panic!("{listener}: {err}\n{}", flows(&rig)));
     round_trip(&mut stream).await;
     let session = associate(rig.mixed).await;
     assert!(session.echoes(udp).await, "{listener}: no UDP echo");
@@ -830,7 +830,7 @@ fn flows(rig: &Rig) -> String {
 }
 
 /// A TLS 1.3 echo server, so that a Vision flow to it hands both directions to the socket,
-/// and the records it read and wrote. It sends `tickets` after a handshake.
+/// and the records it read and wrote. It sends `tickets` once a client's handshake is done.
 async fn tls13_echo(
     tickets: usize,
 ) -> (
