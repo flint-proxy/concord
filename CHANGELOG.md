@@ -71,6 +71,7 @@
 - The executable takes mihomo's command line: `-d`, `-f`, `-m`, `-t`, `-v`, `CLASH_HOME_DIR` and `CLASH_CONFIG_FILE`. A
   router package or a script that starts `mihomo` can start Concord in its place with the same `config.yaml`, which is
   then never rewritten. An option of mihomo's that Concord does not have stops it with an error.
+- Linux builds for 32-bit ARM routers with NEON and, as an experiment, for little-endian MIPS routers without an FPU.
 - `geodata-mode: true` works: `GEOIP` rules and the DNS fallback filter read `GeoIP.dat`, with whatever categories it
   holds, from `geox-url.geoip`. Both keys were ignored before, and a rule for a category of a custom file matched
   nothing. A profile that names a category the file lacks is now refused.

@@ -4,10 +4,11 @@ name: flint-release
 # number of our build on it. Files are named as mihomo names its own.
 on:
   push:
-    tags: ['core-v*-flint.*']
+    tags: ['v*-flint.*']
   pull_request:
     paths:
       - .github/workflows/flint-release.yaml
+      - .github/mips-size-profile.toml
       - bins/desktop/**
 
 concurrency:
@@ -34,12 +35,27 @@ jobs:
             os: ubuntu-24.04
             target: aarch64-unknown-linux-musl
             sha256: 7bf54ef24ecbca3f418e6b74ddc055e3a23b2cbf31ffc0b9a25775189df344ad
+            qemu: aarch64
           # For kernels with 4 KiB pages only, which routers have; it does not start on others.
           - name: linux-arm64-4k
             os: ubuntu-24.04
             target: aarch64-unknown-linux-musl
             sha256: 7bf54ef24ecbca3f418e6b74ddc055e3a23b2cbf31ffc0b9a25775189df344ad
+            qemu: aarch64
             lg_page: '12'
+          # Needs NEON.
+          - name: linux-armv7
+            os: ubuntu-24.04
+            target: armv7-unknown-linux-musleabihf
+            sha256: 6148dad77a465411e422393d3f31424c2b65b9abe42c67e7a106d0a92ab86023
+            qemu: arm
+          # Rust ships no standard library for it, so the job builds one.
+          - name: linux-mipsle-softfloat
+            os: ubuntu-24.04
+            target: mipsel-unknown-linux-musl
+            tools: mipsel-unknown-linux-muslsf
+            sha256: 93fcfc5e8d28096941df04c3c5bc56b653d8aa81f8634671f236e0f443a451b6
+            qemu: mipsel
           - name: darwin-arm64
             os: macos-latest
             target: aarch64-apple-darwin
@@ -62,8 +78,8 @@ jobs:
       - name: Name the version
         shell: bash
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/core-v* ]]; then
-            version=${GITHUB_REF_NAME#core-v}
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version=${GITHUB_REF_NAME#v}
           else
             version=$(tr -d '\r' < Cargo.toml | sed -n 's/^version = "\(.*\)"/\1/p' | head -1)-flint.0
           fi
@@ -72,25 +88,46 @@ jobs:
       - uses: ./.github/actions/ca-bundle
 
       - name: Install musl toolchain
-        if: endsWith(matrix.target, '-linux-musl')
+        if: endsWith(matrix.target, '-linux-musl') || endsWith(matrix.target, '-linux-musleabihf')
         env:
           SHA256: ${{ matrix.sha256 }}
+          TOOLS: ${{ matrix.tools || matrix.target }}
           LG_PAGE: ${{ matrix.lg_page }}
         run: |
-          rustup target add "$TARGET"
           cd "$RUNNER_TEMP"
-          curl -fsSL --retry 3 -o tools.tar.xz "https://github.com/cross-tools/musl-cross/releases/download/20261001/$TARGET.tar.xz"
+          curl -fsSL --retry 3 -o tools.tar.xz "https://github.com/cross-tools/musl-cross/releases/download/20261001/$TOOLS.tar.xz"
           echo "$SHA256  tools.tar.xz" | sha256sum -c -
           tar -xf tools.tar.xz
-          echo "$PWD/$TARGET/bin" >> "$GITHUB_PATH"
+          echo "$PWD/$TOOLS/bin" >> "$GITHUB_PATH"
           key=${TARGET//-/_}
           {
-            echo "CC_$key=$TARGET-gcc"
-            echo "CXX_$key=$TARGET-g++"
-            echo "AR_$key=$TARGET-ar"
-            echo "BINDGEN_EXTRA_CLANG_ARGS_$key=--sysroot=$PWD/$TARGET/$TARGET/sysroot"
-            echo "CARGO_TARGET_${key^^}_LINKER=$TARGET-gcc"
+            echo "CC_$key=$TOOLS-gcc"
+            echo "CXX_$key=$TOOLS-g++"
+            echo "AR_$key=$TOOLS-ar"
+            echo "RANLIB_$key=$TOOLS-ranlib"
+            echo "BINDGEN_EXTRA_CLANG_ARGS_$key=--sysroot=$PWD/$TOOLS/$TOOLS/sysroot"
+            echo "CARGO_TARGET_${key^^}_LINKER=$TOOLS-gcc"
             if [ -n "$LG_PAGE" ]; then echo "JEMALLOC_SYS_WITH_LG_PAGE=$LG_PAGE"; fi
+          } >> "$GITHUB_ENV"
+
+      - name: Add the target
+        if: endsWith(matrix.target, '-linux-musl') || endsWith(matrix.target, '-linux-musleabihf')
+        run: |
+          if [[ "$TARGET" != mipsel-* ]]; then
+            rustup target add "$TARGET"
+            exit
+          fi
+          rustup component add rust-src
+          # std asks for libunwind, which this toolchain has as libgcc_eh.
+          mkdir "$RUNNER_TEMP/unwind"
+          echo 'INPUT(-lgcc_eh -lgcc)' > "$RUNNER_TEMP/unwind/libunwind.a"
+          cat .github/mips-size-profile.toml >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+          {
+            echo "RUSTC_BOOTSTRAP=1"
+            echo "CARGO_UNSTABLE_BUILD_STD=std,panic_unwind"
+            echo "CARGO_TARGET_MIPSEL_UNKNOWN_LINUX_MUSL_RUSTFLAGS=-Ctarget-feature=+crt-static -Clink-self-contained=no -Lnative=$RUNNER_TEMP/unwind -Crelocation-model=static"
+            echo "CFLAGS_mipsel_unknown_linux_musl=-fno-pic"
+            echo "CXXFLAGS_mipsel_unknown_linux_musl=-fno-pic"
           } >> "$GITHUB_ENV"
 
       - name: Install NASM
@@ -120,18 +157,26 @@ jobs:
       - name: Run it as mihomo is run
         if: runner.os != 'Windows' && matrix.name != 'darwin-amd64'
         env:
-          NAME: ${{ matrix.name }}
+          QEMU: ${{ matrix.qemu }}
         run: |
           run=()
-          if [[ "$NAME" == linux-arm64* ]]; then
+          if [ -n "$QEMU" ]; then
             sudo apt-get update -qq && sudo apt-get install -qq -y qemu-user-static > /dev/null
-            run=(qemu-aarch64-static)
+            run=("qemu-$QEMU-static")
           fi
           mkdir home
           printf 'rules:\n  - MATCH,DIRECT\n' > home/config.yaml
           "${run[@]}" dist/concord -v | tee version
           grep -F "Mihomo-compatible Concord v$CONCORD_VERSION " version
           "${run[@]}" dist/concord -d home -t
+          printf 'mixed-port: 17890\n' >> home/config.yaml
+          mkdir site && echo served > site/file
+          python3 -m http.server 18080 --bind 127.0.0.1 --directory site > /dev/null 2>&1 &
+          "${run[@]}" dist/concord -d home &
+          core=$!
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors -x http://127.0.0.1:17890 http://127.0.0.1:18080/file | grep -x served
+          kill "$core"
+          wait "$core"
 
       - name: Package
         shell: bash
@@ -154,7 +199,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: startsWith(github.ref, 'refs/tags/core-v')
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -179,5 +224,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag=$GITHUB_REF_NAME
-          sed "s/@VERSION@/${tag#core-v}/g" .github/flint-release-notes.md > notes.md
-          gh release create "$tag" assets/* --verify-tag --latest --title "Concord ${tag#core-}" --notes-file notes.md
+          sed "s/@VERSION@/${tag#v}/g" .github/flint-release-notes.md > notes.md
+          gh release create "$tag" assets/* --verify-tag --latest --title "Concord $tag" --notes-file notes.md

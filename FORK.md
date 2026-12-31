@@ -21,6 +21,7 @@ It is the counterpart of [oviron/mihomo](https://github.com/oviron/mihomo): eith
 - `external-ui-url`: an empty `external-ui` is filled with a dashboard, and `POST /upgrade/ui` updates it.
 - `GeoIP.dat` with `geodata-mode: true`, for lists that exist only in that format.
 - A first profile that cannot run ends the process, so the firewall rules around it are taken back.
+- Builds for 32-bit ARM and little-endian MIPS routers. Big-endian MIPS has none: BoringSSL does not support it.
 
 **Like the browsers and servers of today**
 
