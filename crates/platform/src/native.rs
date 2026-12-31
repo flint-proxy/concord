@@ -36,6 +36,12 @@ impl NativePlatform {
         self.tables().lan_prefixes()
     }
 
+    /// No phone runs Windows; the crates for phones are only checked there.
+    #[cfg(windows)]
+    pub fn lan_prefixes(&self) -> Vec<(IpAddr, u8)> {
+        self.tables().local_prefixes()
+    }
+
     fn tables(&self) -> Arc<netinfo::Tables> {
         self.tables.get(|| {
             let excluded = sync::read(&self.excluded).clone();

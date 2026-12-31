@@ -242,6 +242,12 @@ fn normalize(path: &Path) -> Option<PathBuf> {
     Some(out)
 }
 
+#[cfg(unix)]
+pub fn runs_as_root() -> bool {
+    // SAFETY: geteuid takes no arguments and cannot fail.
+    unsafe { libc::geteuid() == 0 }
+}
+
 pub fn is_setuid_elevated() -> bool {
     #[cfg(unix)]
     {

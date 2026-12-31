@@ -56,6 +56,8 @@ pub use clock::{local_utc_offset, set_system_time};
 pub use connected_udp::{is_icmp_report, is_source_gone, is_unconnected_icmp_report};
 pub use cpus::{assignable_cpus, available_cpus};
 pub use exhaustion::is_local_exhaustion;
+#[cfg(unix)]
+pub use home::runs_as_root;
 pub use home::{
     CallerScope, HomeDir, HomeEntry, HomeReadDir, ReplaceError, StringMapFile, is_setuid_elevated,
 };
@@ -78,10 +80,10 @@ pub use netinfo::{HostGateway, default_interface, interface_addrs, interface_by_
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 pub use nosplice::SplicePipe;
 pub use observer::SocketObserver;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+pub use process::run_quiet;
 #[cfg(linux_host)]
 pub use process::{Firewall, FirewallTable};
-#[cfg(any(target_os = "macos", target_os = "linux"))]
-pub use process::{run_quiet, runs_as_root};
 #[cfg(unix)]
 pub use sigmask::unblock_control_signals;
 #[cfg(unix)]
