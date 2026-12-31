@@ -5,7 +5,27 @@
     reason = "the one place that takes a std lock directly"
 )]
 
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+/// 32-bit MIPS has no 64-bit atomics, so every crate takes them from here.
+#[cfg(not(target_has_atomic = "64"))]
+pub use portable_atomic::{AtomicI64, AtomicU64};
+#[cfg(target_has_atomic = "64")]
+pub use std::sync::atomic::{AtomicI64, AtomicU64};
+
+/// `AtomicU64::try_update`, which `portable-atomic` still calls `fetch_update`.
+pub fn try_update(
+    atomic: &AtomicU64,
+    set: Ordering,
+    fetch: Ordering,
+    next: impl FnMut(u64) -> Option<u64>,
+) -> Result<u64, u64> {
+    #[cfg(target_has_atomic = "64")]
+    return atomic.try_update(set, fetch, next);
+    #[cfg(not(target_has_atomic = "64"))]
+    return atomic.fetch_update(set, fetch, next);
+}
 
 /// Locks `mutex`, taking the guard back if a panicking holder poisoned it.
 pub fn lock<T: ?Sized>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

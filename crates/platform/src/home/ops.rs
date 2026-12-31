@@ -38,6 +38,23 @@ pub(super) fn sync_parent_dir(_parent: &Path) -> io::Result<()> {
 }
 
 impl HomeDir {
+    /// Moves a file or directory within the home, over a file that is there. `Unsupported` for an
+    /// elevated core on Windows, which has no such call relative to directory handles.
+    pub fn rename(&self, from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
+        match (self.resolve(from)?, self.resolve(to)?) {
+            (Resolved::Plain(from), Resolved::Plain(to)) => std::fs::rename(from, to),
+            #[cfg(unix)]
+            (Resolved::Unix { base, names, .. }, Resolved::Unix { names: to, .. }) => {
+                secure::rename(base, &names, &to)
+            }
+            #[allow(
+                unreachable_patterns,
+                reason = "both paths resolve through the one backend"
+            )]
+            _ => Err(io::ErrorKind::Unsupported.into()),
+        }
+    }
+
     /// Returns `true` only when `path` is a regular file (never following symlinks, rejecting
     /// directories, FIFOs, sockets, and hard-linked files on elevated backends).
     pub fn is_regular_file(&self, path: impl AsRef<Path>) -> io::Result<bool> {

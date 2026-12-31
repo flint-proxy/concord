@@ -5,6 +5,7 @@
 //! `check`.
 
 mod check;
+mod mihomo;
 mod standalone;
 
 use std::io::BufRead;
@@ -44,7 +45,13 @@ pub static MALLOC_CONF: Option<&'static libc::c_char> = Some({
 fn main() -> ExitCode {
     #[cfg(unix)]
     concord_platform::unblock_control_signals();
-    let mut args = std::env::args().skip(1);
+    let mut args = std::env::args();
+    let program = args.next();
+    let args: Vec<String> = args.collect();
+    if mihomo::is_meant(program.as_deref(), &args, |name| std::env::var_os(name)) {
+        return as_mihomo(&args);
+    }
+    let mut args = args.into_iter();
     let Some(first) = args.next() else {
         eprintln!("Arguments error");
         return ExitCode::FAILURE;
@@ -69,7 +76,7 @@ fn main() -> ExitCode {
     if first == "run" {
         return match standalone::parse(args) {
             Ok(standalone::Command::Run(options)) => block_on(|| async {
-                let control = control(false, true);
+                let control = control(false, true, false);
                 standalone::run(control, options).await
             }),
             Ok(standalone::Command::Help) => {
@@ -90,6 +97,51 @@ fn main() -> ExitCode {
         }
     };
     block_on(|| embedded(first, token))
+}
+
+fn as_mihomo(args: &[String]) -> ExitCode {
+    let command = match mihomo::parse(args, |name| std::env::var_os(name)) {
+        Ok(command) => command,
+        Err(message) => {
+            eprint!("[ERROR] {message}\n\n{}", mihomo::USAGE);
+            return ExitCode::FAILURE;
+        }
+    };
+    match command {
+        mihomo::Command::Help => {
+            print!("{}", mihomo::USAGE);
+            ExitCode::SUCCESS
+        }
+        mihomo::Command::Version => {
+            println!("{}", mihomo::version());
+            ExitCode::SUCCESS
+        }
+        _ if concord_platform::is_setuid_elevated() => {
+            eprintln!("[ERROR] standalone modes are disabled when running setuid");
+            ExitCode::FAILURE
+        }
+        mihomo::Command::Check { home, config } => match mihomo::prepare(&home, &config) {
+            Ok(()) => block_on(|| mihomo::check(home, config)),
+            Err(err) => unprepared(&config, &err),
+        },
+        mihomo::Command::Run {
+            options,
+            geodata_mode,
+        } => {
+            let config = options.config.clone().unwrap_or_default();
+            match mihomo::prepare(&options.home, &config) {
+                Ok(()) => block_on(|| async {
+                    standalone::run(control(false, true, geodata_mode), options).await
+                }),
+                Err(err) => unprepared(&config, &err),
+            }
+        }
+    }
+}
+
+fn unprepared(config: &std::path::Path, err: &std::io::Error) -> ExitCode {
+    eprintln!("[ERROR] {}: {err}", config.display());
+    ExitCode::FAILURE
 }
 
 fn block_on<F: Future<Output = ExitCode>>(work: impl FnOnce() -> F) -> ExitCode {
@@ -116,14 +168,17 @@ fn block_on<F: Future<Output = ExitCode>>(work: impl FnOnce() -> F) -> ExitCode 
 
 /// `errors_to_stderr` echoes error logs to stderr whether or not a `log.watch` is open.
 /// `profile_controller` is set when no host drives the core.
-fn control(errors_to_stderr: bool, profile_controller: bool) -> Arc<Control> {
+fn control(errors_to_stderr: bool, profile_controller: bool, geodata_mode: bool) -> Arc<Control> {
     let bus = EventBus::new();
     let bridge = LogBridge::new(bus.gate().clone(), bus.clone(), errors_to_stderr);
     let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry().with(bridge));
 
     let engine = Engine::new(EngineConfig {
         sink: bus.clone(),
-        host: concord_engine::HostProfile::native(),
+        host: concord_engine::HostProfile {
+            geodata_mode,
+            ..concord_engine::HostProfile::native()
+        },
         platform: Arc::new(concord_platform::NativePlatform::new()),
     });
     Control::new(
@@ -148,7 +203,7 @@ async fn shut_down(control: &Control) {
 }
 
 async fn embedded(address: String, token: Token) -> ExitCode {
-    let control = control(std::env::var_os("CONCORD_DEBUG").is_some(), false);
+    let control = control(std::env::var_os("CONCORD_DEBUG").is_some(), false, false);
     let mut socket = match concord_ipc::dial(&address).await {
         Ok(socket) => socket,
         Err(err) => {
@@ -250,7 +305,7 @@ mod tests {
         use concord_api::ControlService;
         use concord_proto::types::{ConfigValidateParams, ProfileRef};
 
-        let embedded = super::control(false, false);
+        let embedded = super::control(false, false, false);
         assert_eq!(embedded.info().platform.privileged, super::is_privileged());
         #[cfg(windows)]
         assert_eq!(
@@ -265,7 +320,7 @@ mod tests {
             path: file.to_string_lossy().into_owned(),
         };
 
-        let standalone = super::control(false, true);
+        let standalone = super::control(false, true, false);
         assert_eq!(
             standalone.info().platform.privileged,
             super::is_privileged()

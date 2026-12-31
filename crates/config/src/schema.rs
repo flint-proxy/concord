@@ -123,7 +123,7 @@ mod tests {
             Some(keys::TOP_T0.len())
         );
         assert_eq!(schema["keys"]["inert"], json!(keys::TOP.inert));
-        assert_eq!(schema["geox-url"]["inert"], json!(["geoip"]));
+        assert_eq!(schema["geox-url"]["t0"], json!(keys::GEOX.t0));
         assert_eq!(
             schema["rule-types"]["t0"].as_array().map(Vec::len),
             Some(30)

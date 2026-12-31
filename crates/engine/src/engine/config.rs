@@ -23,6 +23,8 @@ pub(crate) struct Config {
     pub(super) target: Arc<Mutex<Option<Target>>>,
     pub(crate) changes: Changes,
     pub(crate) started_from: StdMutex<Option<(concord_platform::CallerScope, std::path::PathBuf)>>,
+    /// Set where no profile taken may replace the working `config.yaml`, as in mihomo.
+    keeps_working: AtomicBool,
     pub(super) selected_file: SelectedFile,
     standalone: AtomicBool,
     warnings: ArcSwap<ConfigWarnings>,
@@ -43,9 +45,18 @@ impl Config {
             changes: Arc::new(Mutex::new(numbering)),
             standalone: AtomicBool::new(false),
             started_from: Default::default(),
+            keeps_working: AtomicBool::new(false),
             selected_file: Default::default(),
             warnings: ArcSwap::default(),
         }
+    }
+
+    pub(super) fn keeps_working(&self) -> bool {
+        self.keeps_working.load(Ordering::Relaxed)
+    }
+
+    pub(super) fn keep_working(&self) {
+        self.keeps_working.store(true, Ordering::Relaxed);
     }
 
     pub(super) fn is_standalone(&self) -> bool {

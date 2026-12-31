@@ -141,7 +141,8 @@ impl Members {
 
     #[cfg(test)]
     pub(crate) fn for_test(names: &[Arc<str>], factors: &[f64]) -> Members {
-        use std::sync::atomic::{AtomicU64, Ordering};
+        use concord_common::sync::AtomicU64;
+        use std::sync::atomic::Ordering;
 
         use concord_common::OutboundKind;
 

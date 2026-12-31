@@ -2,13 +2,13 @@ use std::collections::HashMap;
 use std::future::poll_fn;
 use std::io;
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, RwLock};
 use std::task::{Context, Poll, ready};
 
 use concord_common::InboundInfo;
 use concord_common::serve::InboundCx;
-use concord_common::sync::{lock, read, write};
+use concord_common::sync::{AtomicU64, lock, read, write};
 use concord_netstack::wire::{L4Kind, PROTO_ICMP, PROTO_ICMPV6, Parsed, parse_packet};
 use gotatun::packet::Packet;
 use tokio::sync::mpsc;

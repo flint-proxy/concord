@@ -105,6 +105,10 @@ global-ua: clash.meta/1.10.0
 # Skip downloading a provider that has not changed, when its server says so.
 etag-support: true
 
+# Read the countries of GEOIP from GeoIP.dat, which can hold categories of its own, instead of the
+# mmdb.
+geodata-mode: false
+
 # Update the geodata files on a schedule.
 geo-auto-update: false
 
@@ -116,13 +120,15 @@ geo-update-interval: 24
 geox-url:
   # Countries of addresses, for GEOIP.
   mmdb: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb
+  # The same in GeoIP.dat, for GEOIP with `geodata-mode: true`.
+  geoip: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat
   # Network operators of addresses, for IP-ASN.
   asn: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb
   # Domain categories, for GEOSITE.
   geosite: https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat
 
-# `geodata-mode`, `geodata-loader`, `geosite-matcher` and `geox-url.geoip` are accepted and have no
-# effect: see compatibility.md#how-unsupported-input-is-handled.
+# `geodata-loader` and `geosite-matcher` are accepted and have no effect: see
+# compatibility.md#how-unsupported-input-is-handled.
 
 # --- Dashboard: used by `concord run`; an app that embeds Concord has its own way in ---
 
@@ -147,6 +153,10 @@ external-controller-cors:
 # Subdirectory of `external-ui` to serve.
 #external-ui: ui
 #external-ui-name: zashboard
+
+# Archive, a zip or a tar.gz, an empty `external-ui` is filled from.
+#external-ui: ui
+#external-ui-url: https://github.com/MetaCubeX/metacubexd/archive/refs/heads/gh-pages.zip
 
 # --- Memory watchdog: see compatibility.md#deliberate-differences ---
 
@@ -302,7 +312,7 @@ dns:
   fallback-filter:
     # Reject a `nameserver` address outside the country `geoip-code`. Private addresses pass.
     geoip: false
-    # Two-letter country code. While it is empty, `geoip: true` does nothing.
+    # A country code, as in a GEOIP rule. While it is empty, `geoip: true` does nothing.
     geoip-code: ""
     #geoip-code: CN
     # Reject `nameserver` addresses in these ranges.
@@ -465,6 +475,12 @@ tun:
   exclude-src-port: []
   exclude-dst-port: []
   #exclude-dst-port: [22]
+
+  # The routing table the TUN's routes go to, and the first of the 11 rule priorities that lead there.
+  # Concord removes every rule at those priorities when the TUN starts and stops, so change them if
+  # other software uses the same numbers. 0 means 2022 and 9000.
+  iproute2-table-index: 0
+  iproute2-rule-index: 0
 
   # --- Redirection by the kernel; desktop Linux only, needs `auto-route` ---
 

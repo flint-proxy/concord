@@ -1,10 +1,10 @@
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use concord_common::intercept::{ConnTag, RuleLabel};
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicI64, AtomicU64, lock};
 use time::OffsetDateTime;
 
 use crate::capture_body::{decode_body, is_coded};

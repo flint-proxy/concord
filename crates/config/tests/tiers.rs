@@ -49,6 +49,7 @@ const SAMPLES: &[(&str, &str)] = &[
     ("disable-keep-alive", "disable-keep-alive: true"),
     ("global-ua", "global-ua: sample/1.0"),
     ("etag-support", "etag-support: false"),
+    ("geodata-mode", "geodata-mode: true"),
     ("geo-auto-update", "geo-auto-update: true"),
     ("geo-update-interval", "geo-update-interval: 48"),
     ("memory-watchdog", "memory-watchdog: true"),
@@ -63,6 +64,7 @@ const SAMPLES: &[(&str, &str)] = &[
     ),
     ("external-ui", "external-ui: dashboard"),
     ("external-ui-name", "external-ui-name: zashboard"),
+    ("external-ui-url", "external-ui-url: https://a.test/ui.zip"),
     ("proxies", "proxies: [{name: a, type: direct}]"),
     (
         "proxy-groups",
@@ -214,6 +216,14 @@ const SAMPLES: &[(&str, &str)] = &[
     ("tun.exclude-uid", "tun: {exclude-uid: [1000]}"),
     ("tun.exclude-src-port", "tun: {exclude-src-port: [5000]}"),
     ("tun.exclude-dst-port", "tun: {exclude-dst-port: [5000]}"),
+    (
+        "tun.iproute2-table-index",
+        "tun: {iproute2-table-index: 49251}",
+    ),
+    (
+        "tun.iproute2-rule-index",
+        "tun: {iproute2-rule-index: 9251}",
+    ),
     ("tun.auto-redirect", "tun: {auto-redirect: true}"),
     (
         "tun.auto-redirect-input-mark",
@@ -286,6 +296,10 @@ const SAMPLES: &[(&str, &str)] = &[
     (
         "geox-url.mmdb",
         "geox-url: {mmdb: \"https://a.test/m.mmdb\"}",
+    ),
+    (
+        "geox-url.geoip",
+        "geox-url: {geoip: \"https://a.test/g.dat\"}",
     ),
     ("geox-url.asn", "geox-url: {asn: \"https://a.test/a.mmdb\"}"),
     (

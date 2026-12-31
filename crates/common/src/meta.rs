@@ -1,8 +1,9 @@
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use crate::addr::{Address, Host, Network};
+use crate::sync::AtomicU64;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum InboundKind {

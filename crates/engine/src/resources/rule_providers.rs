@@ -235,6 +235,13 @@ impl RuleProviders {
         self
     }
 
+    /// Whether the GEOIP lines of the sets read `GeoIP.dat` and not the mmdb.
+    pub fn with_geodata_mode(mut self, geodata_mode: bool) -> Self {
+        let env = CompileEnv::new(self.env.geo.clone(), self.env.rule_sets.clone());
+        self.env = Arc::new(env.with_geodata_mode(geodata_mode));
+        self
+    }
+
     /// Retries at once the first loads that have not succeeded yet.
     pub fn network_changed(&self) {
         self.network.bump();

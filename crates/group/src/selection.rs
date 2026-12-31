@@ -1,9 +1,9 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
 use arc_swap::ArcSwap;
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use tokio::sync::Notify;
 
 type PickChange = (Arc<str>, Option<Arc<str>>);

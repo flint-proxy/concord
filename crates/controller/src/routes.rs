@@ -78,6 +78,7 @@ impl Routes {
             (&Method::GET, ["dns", "query"]) => self.dns_query(&request).await,
             (&Method::GET, ["ui", ..]) if self.ui.is_some() => not_found_text(),
             (_, ["ui", ..]) if self.ui.is_some() => method_not_allowed(),
+            (&Method::POST, ["upgrade", "ui"]) if self.ui.is_some() => self.update_ui().await,
             (_, ["restart" | "upgrade" | "debug" | "storage" | "ui", ..]) => unsupported(),
             (
                 _,
@@ -504,7 +505,7 @@ impl Routes {
     ) -> Response<Body> {
         match (method, rest) {
             (&Method::GET, []) => match self.control.config_general(Empty {}).await {
-                Ok(state) => json(&shapes::configs(&state)),
+                Ok(state) => json(&shapes::configs(&state, self.control.geodata_mode())),
                 Err(err) => error(StatusCode::SERVICE_UNAVAILABLE, &err.message),
             },
             (&Method::PATCH, []) => self.patch(request).await,
@@ -568,11 +569,18 @@ impl Routes {
         }
     }
 
+    async fn update_ui(&self) -> Response<Body> {
+        match self.control.download_dashboard(false).await {
+            Ok(_) => json(&json!({ "status": "ok" })),
+            Err(err) => error(StatusCode::INTERNAL_SERVER_ERROR, &err.message),
+        }
+    }
+
     /// mihomo updates every database before it answers. A kind already updating is waited
     /// for, not refused.
     async fn update_geo(&self) -> Response<Body> {
         let mut pending = Vec::new();
-        let kinds = Control::geo_kinds();
+        let kinds = self.control.geo_kinds();
         for (index, kind) in kinds.into_iter().enumerate() {
             match self.control.geo_update_outcome(kind) {
                 Ok(outcome) => pending.push((kind, outcome)),

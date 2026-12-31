@@ -1,0 +1,49 @@
+[package]
+name = "concord-flint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Concord as a core of the Flint desktop client"
+repository.workspace = true
+
+[[bin]]
+name = "concord-flint"
+path = "src/main.rs"
+doc = false
+
+[features]
+jemalloc = ["concord-platform/jemalloc", "dep:tikv-jemallocator"]
+
+[dependencies]
+concord-common = { workspace = true, features = ["io"] }
+concord-config = { workspace = true }
+concord-engine = { workspace = true }
+concord-platform = { workspace = true }
+concord-tls = { workspace = true }
+http = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+time = { workspace = true }
+tokio = { workspace = true, features = ["full"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true, features = ["release_max_level_debug"] }
+# Never called here: it caps the `log` records that dependencies such as rustls compile in.
+log = { workspace = true, features = ["release_max_level_debug"] }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+concord-test-support = { workspace = true }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = { workspace = true }
+
+[target.'cfg(all(target_os = "linux", target_env = "musl"))'.dependencies]
+libc = { workspace = true }
+tikv-jemallocator = { workspace = true, optional = true }
+
+[lints]
+workspace = true

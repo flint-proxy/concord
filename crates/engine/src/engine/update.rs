@@ -263,7 +263,7 @@ impl Engine {
             on_committed(Outcome::Installed {
                 rejected: false,
                 general,
-                external_ui: next.external_ui.as_ref(),
+                external_ui: next.external_ui.as_ref().map(|ui| &ui.served),
             });
         }
         let changed = before != self.settings(&next);

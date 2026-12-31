@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -29,6 +30,7 @@ pub(super) const GEO_REPARSES: usize = 2;
 fn geo_request(file: GeoFile, urls: &GeoConfig) -> FetchRequest {
     let url = match file {
         GeoFile::Mmdb => &urls.mmdb_url,
+        GeoFile::GeoIp => &urls.geoip_url,
         GeoFile::Asn => &urls.asn_url,
         GeoFile::GeoSite => &urls.geosite_url,
     };
@@ -45,6 +47,7 @@ fn geo_request(file: GeoFile, urls: &GeoConfig) -> FetchRequest {
 pub(crate) struct GeoUpdater {
     pub store: Arc<GeoStore>,
     pub urls: ArcSwap<GeoConfig>,
+    geodata_mode: AtomicBool,
     /// The newest update of each file. It holds the file while its channel is open and empty.
     outcomes: Mutex<[Option<watch::Receiver<Outcome>>; GeoFile::ALL.len()]>,
     home: Mutex<Option<Arc<HomeDir>>>,
@@ -113,6 +116,7 @@ impl GeoUpdater {
         Arc::new(GeoUpdater {
             store,
             urls: ArcSwap::from_pointee(GeoConfig::default()),
+            geodata_mode: AtomicBool::new(false),
             outcomes: Mutex::default(),
             home: Mutex::new(None),
             events,
@@ -128,6 +132,22 @@ impl GeoUpdater {
         self.store
             .set_opener(BoundedGeoOpener::in_home(home.clone()));
         *lock(&self.home) = Some(home);
+    }
+
+    pub fn set_geodata_mode(&self, on: bool) {
+        self.geodata_mode.store(on, Ordering::Relaxed);
+        if on {
+            self.store.release_mmdb();
+        }
+    }
+
+    pub fn geodata_mode(&self) -> bool {
+        self.geodata_mode.load(Ordering::Relaxed)
+    }
+
+    /// What the config in force reads, with one of the two files of countries.
+    pub fn files(&self) -> [GeoFile; 3] {
+        GeoFile::read_by(self.geodata_mode())
     }
 
     pub fn claim(&self, file: GeoFile) -> Option<Claim> {
@@ -287,10 +307,10 @@ impl GeoUpdater {
                     })
             };
             match file {
-                GeoFile::GeoSite => {
+                GeoFile::GeoIp | GeoFile::GeoSite => {
                     let candidate = spilled.reader().map_err(|err| invalid(err.into()))?;
                     store
-                        .replace_sites(candidate, replace)
+                        .replace_dat(file, candidate, replace)
                         .map_err(|err| invalid(err.into()))??;
                 }
                 GeoFile::Mmdb | GeoFile::Asn => {
@@ -464,7 +484,7 @@ impl GeoUpdater {
     }
 
     fn last_update(&self) -> Option<SystemTime> {
-        GeoFile::ALL.into_iter().find_map(|file| {
+        self.files().into_iter().find_map(|file| {
             std::fs::metadata(self.store.path(file))
                 .and_then(|meta| meta.modified())
                 .ok()
@@ -473,7 +493,7 @@ impl GeoUpdater {
 
     async fn update_all(self: &Arc<Self>, fetcher: &dyn Fetcher, stop: &CancellationToken) {
         tracing::info!("[GEO] Updating GEO database");
-        for file in GeoFile::ALL {
+        for file in self.files() {
             if !stop.is_cancelled()
                 && self.store.in_use(file)
                 && let Some(claim) = self.claim(file)
@@ -732,11 +752,15 @@ mod tests {
         let holder = std::thread::spawn(move || {
             std::fs::write(&scratch, site("CN", "held.cn")).unwrap();
             store
-                .replace_sites(std::fs::File::open(&scratch).unwrap(), || {
-                    entered_tx.send(()).unwrap();
-                    released.recv().unwrap();
-                    Err(())
-                })
+                .replace_dat(
+                    GeoFile::GeoSite,
+                    std::fs::File::open(&scratch).unwrap(),
+                    || {
+                        entered_tx.send(()).unwrap();
+                        released.recv().unwrap();
+                        Err(())
+                    },
+                )
                 .unwrap()
                 .unwrap_err();
         });

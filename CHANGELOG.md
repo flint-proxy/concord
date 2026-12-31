@@ -68,6 +68,15 @@
 
 ### Features
 
+- The executable takes mihomo's command line: `-d`, `-f`, `-m`, `-t`, `-v`, `CLASH_HOME_DIR` and `CLASH_CONFIG_FILE`. A
+  router package or a script that starts `mihomo` can start Concord in its place with the same `config.yaml`, which is
+  then never rewritten. An option of mihomo's that Concord does not have stops it with an error.
+- Linux builds for 32-bit ARM routers with NEON and, as an experiment, for little-endian MIPS routers without an FPU.
+- `geodata-mode: true` works: `GEOIP` rules and the DNS fallback filter read `GeoIP.dat`, with whatever categories it
+  holds, from `geox-url.geoip`. Both keys were ignored before, and a rule for a category of a custom file matched
+  nothing. A profile that names a category the file lacks is now refused.
+- `concord run` fills an empty `external-ui` directory from `external-ui-url`, or with metacubexd without that key, and
+  a dashboard's update button (`POST /upgrade/ui`) works. The key was ignored with a warning before.
 - `delay.runGroups` tests whole groups for a person watching: every member at its group's own URL and expected status,
   the groups inside first, each result as it comes. An unpinned `url-test` group then takes its fastest member, whatever
   the tolerance.
@@ -127,9 +136,14 @@
 - `mitm.fetchModule` takes the `url` of one file, and asks for a file only if it changed.
 - Hosts can give `selectionSeq` and `label` in `config.apply`, so that a node picked while a config is on its way is
   kept.
+- `tun.iproute2-table-index` and `tun.iproute2-rule-index` set the routing table and the first rule priority of the TUN
+  on Linux, as in mihomo.
+- `concord-flint` runs as a core of the Flint desktop client.
 
 ### Fixes
 
+- `0.0.0.0` in `dns.listen` and `bind-address` listens on IPv6 as well as IPv4, as in mihomo. Only IPv4 clients were
+  answered before, so a router that sends the DNS queries of its IPv6 clients to that port got no answers.
 - Provider downloads send the user name and password of a URL as basic authorization, as mihomo does. They replace
   an `Authorization` set in `header`, and a redirect to another origin drops them.
 - `ruleSet.inspect` can download a rule set before the first `config.apply`.

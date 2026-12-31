@@ -1,13 +1,13 @@
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use arc_swap::ArcSwap;
 use concord_common::mesh::{MeshClaims, MeshControl};
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_common::{
     Address, ClockOffset, CoreOptions, EventSink, Network, Origin, RouteView, Tasks,
 };
@@ -41,11 +41,14 @@ mod candidate;
 pub(crate) mod commit_tests;
 mod config;
 mod connections;
+mod dashboard;
 #[cfg(test)]
 mod dns_reload_tests;
 mod events;
 #[cfg(test)]
 mod fetch_tests;
+#[cfg(test)]
+mod geoip_tests;
 #[cfg(test)]
 mod idle_tests;
 mod install;
@@ -57,6 +60,7 @@ mod listeners;
 #[cfg(test)]
 mod mesh_tests;
 mod mitm;
+mod node_link;
 mod peer_ports;
 mod providers;
 mod proxies;
@@ -85,9 +89,11 @@ mod update;
 mod views;
 
 pub use crate::accepted::{ControllerPatch, GeneralPatch, GeoPatch, SavedController, TunPatch};
+pub use node_link::{LinkAnswer, LinkError, NodeLink};
 pub use peer_ports::PeerAdmission;
 pub use providers::ListedProxyProvider;
 
+pub use dashboard::Dashboard;
 pub use life::LifeTicket;
 pub(crate) use life::{Claim, Lifecycle};
 pub(crate) use lifecycle::same_home;
@@ -228,6 +234,7 @@ pub struct Engine {
     /// outlives the engine.
     tasks: TaskTracker,
     usage: Arc<crate::usage::UsageStore>,
+    wintun_dir: std::sync::OnceLock<PathBuf>,
 }
 
 pub(crate) const NOT_INITIALIZED: &str = "not initialized";
@@ -354,6 +361,7 @@ impl Engine {
             prober,
             tasks,
             usage: Default::default(),
+            wintun_dir: Default::default(),
         })
     }
 
@@ -397,6 +405,11 @@ impl Engine {
         *lock(&self.config.started_from) = file;
     }
 
+    /// From here on a profile taken by a reload or a dashboard leaves `config.yaml` as it is.
+    pub fn keep_working_profile(&self) {
+        self.config.keep_working();
+    }
+
     /// Before the core has a home, nodes are only parsed: the files they name are relative to it.
     pub async fn validate_proxies(
         &self,
@@ -429,6 +442,13 @@ impl Engine {
     pub fn mitm(&self) -> &MitmService {
         &self.mitm
     }
+
+    /// Puts the Wintun library in `dir`, which only administrators may write to, so that a host
+    /// that removes what it installed removes it too. Once, before the first start.
+    pub fn keep_wintun_in(&self, dir: PathBuf) {
+        let _ = self.wintun_dir.set(dir);
+    }
+
     pub fn is_initialized(&self) -> bool {
         self.life.is_initialized()
     }

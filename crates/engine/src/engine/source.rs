@@ -31,10 +31,10 @@ impl Engine {
             }
             ProfileSource::Text(bytes) => {
                 let home = self.home().ok_or_else(|| Failure::core(NOT_INITIALIZED))?;
-                (replacement(bytes).await?, Some(home))
+                (self.replacement(bytes).await?, Some(home))
             }
             ProfileSource::File(ProfileFile { bytes, home }) => {
-                (replacement(bytes).await?, Some(home))
+                (self.replacement(bytes).await?, Some(home))
             }
             ProfileSource::Fallback { reason } => {
                 (Requested::Profile(candidate::Input::Default(reason)), None)
@@ -74,9 +74,21 @@ impl Engine {
                 let raw = parsed(&Arc::new(bytes)).await?.map_err(Failure::Config)?;
                 Requested::of(apply::Source::Started(raw))
             }
-            false => replacement(bytes).await?,
+            false => self.replacement(bytes).await?,
         };
         Ok((requested, Some(home)))
+    }
+
+    async fn replacement(&self, bytes: Vec<u8>) -> Result<Requested, Failure> {
+        let text = Arc::new(bytes);
+        let raw = parsed(&text).await?.map_err(Failure::Config)?;
+        Ok(Requested::of(match self.config.keeps_working() {
+            true => apply::Source::Started(raw),
+            false => apply::Source::Replacement {
+                raw,
+                text: Arc::unwrap_or_clone(text),
+            },
+        }))
     }
 
     /// Unless the home confines it, a relative `path` is read from the working directory.
@@ -107,15 +119,6 @@ impl Engine {
         let source = apply::Source::Whole(raw, Arc::unwrap_or_clone(text));
         Ok((Requested::of(source), Some(home)))
     }
-}
-
-async fn replacement(bytes: Vec<u8>) -> Result<Requested, Failure> {
-    let text = Arc::new(bytes);
-    let raw = parsed(&text).await?.map_err(Failure::Config)?;
-    Ok(Requested::of(apply::Source::Replacement {
-        raw,
-        text: Arc::unwrap_or_clone(text),
-    }))
 }
 
 async fn parsed(text: &Arc<Vec<u8>>) -> Result<Result<RawConfig, ConfigError>, Failure> {

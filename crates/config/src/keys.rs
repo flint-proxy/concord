@@ -40,12 +40,9 @@ const fn tiers(
     Tiers { t0, t1, t2, inert }
 }
 
-/// What each picks in mihomo has no counterpart here: whether GEOIP reads `GeoIP.dat` instead of the
-/// mmdb, how much of a `.dat` file stays in memory, and how a geosite list is matched.
-const TOP_INERT: &[&str] = &["geodata-mode", "geodata-loader", "geosite-matcher"];
-
-/// Where mihomo fetches `GeoIP.dat` for `geodata-mode`.
-const GEOX_INERT: &[&str] = &["geoip"];
+/// What each picks in mihomo has no counterpart here: how much of a `.dat` file stays in memory, and
+/// how a geosite list is matched.
+const TOP_INERT: &[&str] = &["geodata-loader", "geosite-matcher"];
 
 /// How mihomo's stacks run: which stack, gVisor's goroutines per channel, the most it hands the
 /// kernel in one GSO write, and which darwin syscalls move packets. Concord has one stack of its
@@ -66,7 +63,7 @@ pub const SNIFFER: Tiers = tiers(SNIFFER_T0, SNIFFER_T1, SNIFFER_T2, &[]);
 pub const NTP: Tiers = tiers(NTP_KEYS, &[], &[], &[]);
 pub const MESH: Tiers = tiers(&[], &["tailscale"], &[], &[]);
 pub const MESH_TAILSCALE: Tiers = tiers(&[], MESH_TAILSCALE_KEYS, &[], &[]);
-pub const GEOX: Tiers = tiers(GEOX_KEYS, &[], &[], GEOX_INERT);
+pub const GEOX: Tiers = tiers(GEOX_KEYS, &[], &[], &[]);
 pub const PROFILE: Tiers = tiers(
     &["store-fake-ip", "store-selected"],
     &[],
@@ -160,6 +157,7 @@ pub const TOP_T0: &[&str] = &[
     "sniffer",
     "hosts",
     "geox-url",
+    "geodata-mode",
     "geo-auto-update",
     "geo-update-interval",
     "profile",
@@ -179,6 +177,7 @@ pub const TOP_T1: &[&str] = &[
     "external-controller-cors",
     "external-ui",
     "external-ui-name",
+    "external-ui-url",
     "bind-address",
     "lan-allowed-ips",
     "lan-disallowed-ips",
@@ -202,7 +201,6 @@ pub const TOP_T2: &[&str] = &[
     "external-controller-unix",
     "external-controller-tls",
     "external-controller-routing-mark",
-    "external-ui-url",
     "external-doh-server",
     "global-client-fingerprint",
     "lgbm-auto-update",
@@ -271,6 +269,8 @@ pub const TUN_T1: &[&str] = &[
     "exclude-uid",
     "exclude-src-port",
     "exclude-dst-port",
+    "iproute2-table-index",
+    "iproute2-rule-index",
     "inet4-route-address",
     "inet6-route-address",
     "inet4-route-exclude-address",
@@ -286,8 +286,6 @@ pub const TUN_T1: &[&str] = &[
 pub const TUN_T2: &[&str] = &[
     "dns-mode",
     "inet6-address",
-    "iproute2-table-index",
-    "iproute2-rule-index",
     "loopback-address",
     "include-uid-range",
     "exclude-uid-range",
@@ -345,7 +343,7 @@ pub const NTP_KEYS: &[&str] = &[
     "write-to-system",
 ];
 
-pub const GEOX_KEYS: &[&str] = &["mmdb", "asn", "geosite"];
+pub const GEOX_KEYS: &[&str] = &["mmdb", "geoip", "asn", "geosite"];
 
 pub const DEFAULT_GLOBAL_UA: &str = "clash.meta/1.10.0";
 
@@ -479,6 +477,7 @@ pub fn geox_defaults() -> Map {
     let base = "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest";
     into_map(json!({
         "mmdb": format!("{base}/geoip.metadb"),
+        "geoip": format!("{base}/geoip.dat"),
         "asn": format!("{base}/GeoLite2-ASN.mmdb"),
         "geosite": format!("{base}/geosite.dat"),
     }))

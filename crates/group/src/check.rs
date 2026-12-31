@@ -1,9 +1,9 @@
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_config::filter::{Matcher, compile_pattern};
 use futures_util::FutureExt;
 use futures_util::stream::{FuturesUnordered, StreamExt};

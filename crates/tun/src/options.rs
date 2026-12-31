@@ -61,6 +61,9 @@ pub struct TunOptions {
     pub limits: StackLimits,
     /// Absolute path of `wintun.dll`; the default is the copy compiled into the core.
     pub wintun_path: Option<PathBuf>,
+    /// Where that copy is put, a directory only administrators may write to; the default is
+    /// `Concord` under Program Files.
+    pub wintun_dir: Option<PathBuf>,
 }
 
 pub const DEFAULT_MTU: u32 = 9000;
@@ -112,6 +115,7 @@ impl Default for TunOptions {
             auto_redirect: None,
             limits: StackLimits::default(),
             wintun_path: None,
+            wintun_dir: None,
         }
     }
 }

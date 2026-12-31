@@ -79,6 +79,7 @@ impl TestDefaults for Options {
 /// `DnsError` source, so the apply can fetch a missing file and build again.
 struct DnsRules {
     geo: Arc<GeoStore>,
+    geodata_mode: bool,
     rule_sets: Arc<RuleSetStore>,
 }
 
@@ -132,11 +133,11 @@ impl concord_dns::IpMatch for RuleSetIp {
     }
 }
 
-struct CountryIp(Country, Arc<GeoStore>);
+struct CountryIp(Country);
 
 impl concord_dns::IpMatch for CountryIp {
     fn matches(&self, ip: IpAddr) -> bool {
-        self.0.matches(ip, &self.1, &mut None)
+        self.0.matches(ip, &mut None)
     }
 }
 
@@ -157,8 +158,9 @@ impl RuleEnv for DnsRules {
     }
 
     fn geoip(&self, code: &str) -> Result<Arc<dyn concord_dns::IpMatch>, RuleError> {
-        let country = self.geo.country(code)?;
-        Ok(Arc::new(CountryIp(country, self.geo.clone())))
+        Ok(Arc::new(CountryIp(
+            self.geo.country(code, self.geodata_mode)?,
+        )))
     }
 
     fn ip_rule_set(&self, name: &str) -> Result<Arc<dyn concord_dns::IpMatch>, RuleError> {
@@ -263,7 +265,7 @@ pub(crate) fn listen_spec(general: &General) -> ListenSpec {
 pub(crate) struct Applied {
     pub general: General,
     /// The directory the profile serves under `/ui/`; only a core that owns its profile has one.
-    pub external_ui: Option<concord_net::file_server::ServedDir>,
+    pub external_ui: Option<external_ui::ExternalUi>,
     pub ntp: NtpConfig,
     pub tun: TunConfig,
     pub tun_inet4: Option<Prefix>,
@@ -303,6 +305,7 @@ pub(crate) struct Built {
 pub(crate) struct Globals {
     home: Arc<HomeDir>,
     geo_urls: Arc<GeoConfig>,
+    geodata_mode: bool,
     identity: Arc<Identity>,
     skip_cert_verify: bool,
     ip4p: bool,
@@ -321,6 +324,7 @@ impl Globals {
         Globals {
             home,
             geo_urls: Arc::new(profile.geo.clone()),
+            geodata_mode: profile.general.geodata_mode,
             identity: Arc::new(Identity {
                 user_agent: user_agent(&profile.general),
                 trust: trust.clone(),
@@ -334,6 +338,7 @@ impl Globals {
 
     pub(crate) fn put_in_force(self, env: &BuildEnv, resources: &Resources) {
         resources.put_in_force(self.home, self.geo_urls, self.identity);
+        resources.geo().set_geodata_mode(self.geodata_mode);
         env.sockets.set_ip4p(self.ip4p);
         env.options.set_unified_delay(self.unified_delay);
     }
@@ -465,7 +470,8 @@ fn rule_providers_of(
             env.events.clone(),
             env.route.clone(),
         )?
-        .with_etag_support(profile.general.etag_support),
+        .with_etag_support(profile.general.etag_support)
+        .with_geodata_mode(profile.general.geodata_mode),
     );
     crate::tun::redirect::RouteSets::of(&profile.tun, Some(&rule_providers))?;
     crate::tun::redirect::admit(&profile.tun, profile.general.routing_mark)?;
@@ -496,14 +502,14 @@ pub(crate) async fn build(
 
     let store = Arc::new(RuleSetStore::new());
     let rule_providers = rule_providers_of(env, resources, home, &mut profile, &store)?;
-    let compile_env = Arc::new(CompileEnv::new(
-        resources.geo().store.clone(),
-        store.clone(),
-    ));
+    let compile_env = CompileEnv::new(resources.geo().store.clone(), store.clone())
+        .with_geodata_mode(globals.geodata_mode);
+    let compile_env = Arc::new(compile_env);
     let program = compile_program(resources, &globals, &mut profile, &compile_env).await?;
 
     let rules = Arc::new(DnsRules {
         geo: resources.geo().store.clone(),
+        geodata_mode: globals.geodata_mode,
         rule_sets: store,
     });
     let opts = sock_opts(&profile.general);
@@ -684,6 +690,25 @@ async fn build_dns(
     Ok((dns, upstreams))
 }
 
+/// What the nodes of a config are built with.
+pub(crate) fn node_ctx(
+    env: &BuildEnv,
+    home: &Arc<HomeDir>,
+    outside_mesh: Arc<dyn concord_common::HostResolver>,
+    trust: &Arc<TrustStore>,
+) -> BuildCtx {
+    let clock = env.clock.clone();
+    let mut ctx = BuildCtx::new(trust.clone(), env.proxy_tasks.tasks())
+        .with_home(home.clone())
+        .with_outside_mesh(outside_mesh)
+        .with_clock(Arc::new(move || clock.now()));
+    ctx.loopback = env.loopback.clone();
+    ctx.quic_windows = env.host.resources.quic_windows;
+    ctx.h2_windows = env.host.resources.h2_windows;
+    ctx.tcp_buffers = env.host.resources.tcp_buffers;
+    ctx
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "inputs for building an isolated outbound snapshot"
@@ -700,15 +725,7 @@ async fn build_outbounds(
     mesh_outbound: Option<Arc<dyn concord_common::Outbound>>,
     default_url: concord_common::TestUrl,
 ) -> Result<(Profile, Arc<Outbounds>), ApplyError> {
-    let clock = env.clock.clone();
-    let mut ctx = BuildCtx::new(trust.clone(), env.proxy_tasks.tasks())
-        .with_home(home.clone())
-        .with_outside_mesh(outside_mesh)
-        .with_clock(Arc::new(move || clock.now()));
-    ctx.loopback = env.loopback.clone();
-    ctx.quic_windows = env.host.resources.quic_windows;
-    ctx.h2_windows = env.host.resources.h2_windows;
-    ctx.tcp_buffers = env.host.resources.tcp_buffers;
+    let ctx = node_ctx(env, home, outside_mesh, trust);
     let extra_builtins: Vec<_> = mesh_outbound.into_iter().collect();
     let has_smart = profile
         .groups

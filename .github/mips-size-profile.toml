@@ -1,0 +1,56 @@
+# For routers: the parts that are not on the path of every byte are built for size, which takes a third off the
+# file. flint-release.yaml adds it to the Cargo config of the MIPS job.
+[profile.release.package.tokio]
+opt-level = "z"
+[profile.release.package.mio]
+opt-level = "z"
+[profile.release.package.bytes]
+opt-level = "z"
+[profile.release.package.easytier-core]
+opt-level = "z"
+[profile.release.package.concord-config]
+opt-level = "z"
+[profile.release.package.concord-rules]
+opt-level = "z"
+[profile.release.package.concord-tun]
+opt-level = "z"
+[profile.release.package.concord-netstack]
+opt-level = "z"
+[profile.release.package.concord-net]
+opt-level = "z"
+[profile.release.package.concord-tunnel]
+opt-level = "z"
+[profile.release.package.concord-common]
+opt-level = "z"
+[profile.release.package.concord-proxy]
+opt-level = "z"
+[profile.release.package.concord-quic]
+opt-level = "z"
+[profile.release.package.concord-mesh]
+opt-level = "z"
+[profile.release.package.concord-transport]
+opt-level = "z"
+[profile.release.package.concord-tls]
+opt-level = "z"
+[profile.release.package.concord-tailscale]
+opt-level = "z"
+[profile.release.package.concord-inbound]
+opt-level = "z"
+[profile.release.package.concord-download]
+opt-level = "z"
+[profile.release.package.concord-group]
+opt-level = "z"
+[profile.release.package.quinn]
+opt-level = "z"
+[profile.release.package.quinn-proto]
+opt-level = "z"
+[profile.release.package.quinn-udp]
+opt-level = "z"
+[profile.release.package.regex-syntax]
+opt-level = "z"
+[profile.release.package.fancy-regex]
+opt-level = "z"
+[profile.release.package.ruzstd]
+opt-level = "z"
+[profile.release.package.rquickjs-sys]
+opt-level = "z"

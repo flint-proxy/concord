@@ -1,8 +1,9 @@
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::SystemTime;
 
+use concord_common::sync::AtomicU64;
 use concord_common::{TestUrl, sync::lock};
 
 const HISTORY: usize = 10;

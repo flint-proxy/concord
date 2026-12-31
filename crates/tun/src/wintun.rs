@@ -14,8 +14,11 @@ const FILE: &str = "wintun-0.14.1-amd64.dll";
 #[cfg(target_arch = "aarch64")]
 const FILE: &str = "wintun-0.14.1-arm64.dll";
 
-pub(crate) fn install() -> io::Result<PathBuf> {
-    let dir = program_files()?.join("Concord");
+pub(crate) fn install(dir: Option<&Path>) -> io::Result<PathBuf> {
+    let dir = match dir {
+        Some(dir) => dir.to_owned(),
+        None => program_files()?.join("Concord"),
+    };
     let path = dir.join(FILE);
     if holds_dll(&path) {
         return Ok(path);

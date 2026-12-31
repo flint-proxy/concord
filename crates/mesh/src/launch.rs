@@ -404,8 +404,9 @@ async fn supervise(
 
 #[cfg(test)]
 pub(super) mod tests {
+    use concord_common::sync::AtomicU64;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::Ordering;
     use std::task::{Context, Wake, Waker};
 
     use concord_common::SockOpts;

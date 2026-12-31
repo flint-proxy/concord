@@ -1,5 +1,9 @@
 # Concord
 
+> This is [oviron/concord](https://github.com/oviron/concord), a fork that runs in place of `mihomo` on routers and in
+> the [Flint](https://github.com/oviron/flint) apps. What it adds and where its builds are: [FORK.md](FORK.md). Report
+> problems with these builds [here](https://github.com/oviron/concord/issues), not upstream.
+
 Concord is a proxy core written in Rust. It reads Clash profiles, routes connections by rules through proxy groups to
 an outbound protocol, and runs either on its own or inside an application over a control API. Across its published
 benchmarks against the Go cores mihomo and `sing-box`, it averages 16% more throughput, 31% less CPU for the same work
@@ -59,6 +63,9 @@ phone's link-bound rates are left out. Figures, method and
 | Android | arm64, armv7, x86_64 | Library `libconcord.so` |
 
 ## Download And Verify
+
+Builds of this fork, with mihomo's command line and builds for routers, are in
+[its releases](https://github.com/oviron/concord/releases); the rest of this section is about upstream's.
 
 From [Releases](https://github.com/concord-net/concord/releases), download `SHA256SUMS` and the build for your system
 and CPU (x86_64 or aarch64). Each build comes as the executable on its own, and as an archive that adds the license

@@ -219,6 +219,16 @@ impl IpCidrSet {
     pub fn range_count(&self) -> usize {
         self.v4.len() + self.v6.len()
     }
+
+    /// Without what the ranges have room for beyond their number.
+    pub fn heap_bytes(&self) -> usize {
+        size_of_val(self.v4.as_slice()) + size_of_val(self.v6.as_slice())
+    }
+
+    pub fn shrink_to_fit(&mut self) {
+        self.v4.shrink_to_fit();
+        self.v6.shrink_to_fit();
+    }
 }
 
 impl FromIterator<(IpAddr, u8)> for IpCidrSet {

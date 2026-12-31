@@ -14,7 +14,7 @@ core's lifecycle, multiplexing, QUIC, TLS records and socket options.
 | The node is set aside with a warning | The node uses something Concord does not support, or its options cannot be built into a working node (a certificate that cannot be read, a malformed fingerprint pin). A group left empty by this, or whose selected node was set aside, refuses connections instead of falling back to another member; `empty-fallback` applies when given |
 | The key is ignored, with a warning | The result differs from mihomo on this platform, mihomo reports an error too, or a declaration for a Concord extension has no effect |
 | The key is ignored, noted at `info` | The result matches mihomo on this platform and mihomo reports no error |
-| The key is accepted with no effect and no report | It only picks how mihomo does something that Concord does its own way, such as `geodata-mode`, `geox-url.geoip`, `geodata-loader`, `geosite-matcher`, `tun.stack` and the TUN's `gso-max-size`, `recvmsgx`, `sendmsgx` and `processors-per-channel` |
+| The key is accepted with no effect and no report | It only picks how mihomo does something that Concord does its own way, such as `geodata-loader`, `geosite-matcher`, `tun.stack` and the TUN's `gso-max-size`, `recvmsgx`, `sendmsgx` and `processors-per-channel` |
 
 A report entry reaches `warning` in three cases.
 
@@ -88,7 +88,8 @@ have is ignored without an entry, as in mihomo.
 | A node of an unsupported type, or one whose options cannot be built | The whole profile fails, or, for options checked when connecting, the node's connections fail | The node is set aside with a warning |
 | `listeners`, `tunnels`, `ss-config`, `vmess-config` and `tuic-server` | Opened when the profile loads | Opened when the host starts the listeners, as with the ports, and closed when it stops them; `concord run` starts them at once. See Partial Support for what they serve |
 | `external-controller-tls`, `-unix`, `-pipe` and `external-doh-server` | Opened | Never opened; the host opens listeners through the API |
-| `external-controller`, `secret`, `external-controller-cors`, `external-ui` and `external-ui-name` | Read from the profile | Read from the profile when Concord runs on its own (`concord run`). An app that embeds Concord sets the first three itself and serves no `external-ui`, and the profile's values are ignored, noted at `info` |
+| `external-controller`, `secret`, `external-controller-cors`, `external-ui`, `external-ui-name` and `external-ui-url` | Read from the profile | Read from the profile when Concord runs on its own (`concord run`). An app that embeds Concord sets the first three itself and serves no `external-ui`, and the profile's values are ignored, noted at `info` |
+| `external-controller: 0.0.0.0:9090` | Listens on IPv6 too, as Go does with that address | Listens on IPv4 only, so the API is not opened on a public IPv6 address by accident. `:9090` or `[::]:9090` opens both |
 | An `external-ui` that is outside the home directory, passes through a symlink, or is a file | Served: a directory outside it when `SAFE_PATHS` lists it, and a symlink is followed | Refused: the apply fails, naming the key and the path. A name under the directory that passes through a symlink answers 404 |
 | `external-ui` taken out of the profile | The directory stays served until the process restarts | `/ui/` closes when the profile is reloaded with `SIGHUP`. A `PUT /configs` leaves it served, as in mihomo |
 | Dashboard changes in an app that embeds Concord | mihomo's embedded builds refuse `PUT`/`PATCH /configs`, `PATCH /rules/disable` and the geo update | Allowed, except `PUT /configs` and `tun` in `PATCH /configs`, which belong to the app; the app is told of every change so it stays in step |
@@ -120,7 +121,8 @@ have is ignored without an entry, as in mihomo.
 | A `CONNECT` to a `hysteria2` `masquerade` reverse proxy | Forwarded upstream as `CONNECT /`, and the upstream's answer relayed | 502 without dialling: a request that has not authenticated opens nothing upstream, and a browser sends no `CONNECT` to the site |
 | A `hysteria2` `masquerade` reverse proxy's protocol to the upstream | HTTP/2 where an `https://` upstream offers it (`ForceAttemptHTTP2`), else HTTP/1.1 | HTTP/1.1 only: a prober does not see the upstream's protocol, and an upstream that speaks only HTTP/2 answers 502 |
 | `vless` `xhttp-config` pre-auth sessions and duplicate `GET` | Pre-auth sessions have no count or byte cap (unconnected orphans reaped after 30 s) and a second `GET` for a live `session_id` starts a competing reader on the same `UploadQueue` | Unauthenticated sessions share a 32 MiB per-listener budget. Each session is charged 2 KiB (so a listener holds fewer than 16,384) and accounts for its ID and buffered and in-flight uploads. An upload reserves its declared `Content-Length`, or the whole `sc-max-each-post-bytes` when the body's length is unknown, before its body is read; the encoded response headers of a download or stream-up are not counted. Under budget pressure, admission evicts the oldest sessions first. VLESS authentication releases the session's quota. A budget rejection returns a short `500 Internal Server Error` on both carriers and then closes the HTTP/1.1 connection. Early 400, 404, and 413 responses omit configured padding. A second `GET` on a connected session returns `409 Conflict`. |
-| `GEOIP` | Reads the mmdb or `GeoIP.dat` | Reads the mmdb only; `geodata-mode` and `geox-url.geoip` are ignored, and a code that only a custom `GeoIP.dat` held does not match. `GEOIP,!cn` negates against the mmdb |
+| `GEOIP,!cn` with the mmdb | Matches nothing; only `GeoIP.dat` (`geodata-mode: true`) takes a `!` | Matches every address outside the country, as it does with `GeoIP.dat` |
+| A profile without `geodata-mode` | Keeps the mode of the profile before it | Reads the mmdb, or `GeoIP.dat` when the core was started with `-m` |
 | `IP-ASN` and `SRC-IP-ASN` in the profile's own rules without `ASN.mmdb` | The apply downloads the file and fails if the download does | The apply goes ahead; the rules match nothing until the file, fetched in the background and retried, loads, and a `NOT` around one does not turn that into a match |
 | `dns.fake-ip-filter` left out | `dns.msftnsci.com`, `www.msftnsci.com` and `www.msftconnecttest.com`; the first two misspell the domain of Windows' connectivity check, so they never match it | `dns.msftncsi.com`, `www.msftncsi.com` and `www.msftconnecttest.com`, so the check gets a real address |
 | `profile.store-fake-ip` | Persists each new mapping to `cache.db` (bbolt) immediately on allocation with no entry cap, and writes the cursor on shutdown | Keeps at most 65,536 entries per pool in memory and rewrites `fake-ip.cache` / `fake-ip6.cache` whole 5 min after the first unsaved change, and at once on graceful shutdown or reload. If the process is killed or power is lost (including an Android low-memory kill), the mappings not yet written can be lost (the last 5 min when writes succeed; more while a write is slow or failing), and recency changed by lookups alone reverts to the last write; after restart those domains receive new fake IPs, and applications holding the old ones recover once their DNS cache expires. A file in the framed format of earlier standalone previews (`CFI2`) is not read, so those mappings start empty once. A file with a cut record or an address outside the range is refused whole; one cut exactly between two records reads as a smaller pool |
@@ -139,7 +141,7 @@ have is ignored without an entry, as in mihomo.
 | A provider update that downloads what is already loaded | Only the cache file's modification time is changed | The same when the cache file, read again once the body has arrived, holds that body; a cache file that holds anything else, or whose time cannot be set, is written again, and a failed write fails the update |
 | A provider update answered `304 Not Modified` (`etag-support`, on by default) | Asks with the ETag kept for the body loaded, and takes a 304 as unchanged | Asks with the ETag only while the cache file holds the body it was given for, and takes a 304 as unchanged only when that file, read again once the 304 has arrived, still holds that body and it is the body loaded; otherwise downloads the whole body again, without the core's `If-None-Match` but with the provider's own `header` entries, and writes it. ETags are kept in `etag-cache/` in the home directory, and a provider `path` there is refused when the profile loads. Geo database updates send no `If-None-Match` |
 | A manual provider update while a scheduled pull of the same provider runs | Both download; they are applied one after the other, and the later one stays | The manual update is refused because one is already running |
-| A downloaded `GeoSite.dat`, mmdb or ASN database that cannot be used | A missing or invalid `GeoSite.dat` is downloaded straight to its path; an update checks only `cn` | Nothing is written unless the download can serve; a `GeoSite.dat` must also build every category in use |
+| A downloaded `GeoSite.dat`, `GeoIP.dat`, mmdb or ASN database that cannot be used | A missing or invalid `.dat` is downloaded straight to its path; an update checks only `cn` | Nothing is written unless the download can serve; a `.dat` must also build every category in use, so an update that has lost one leaves the old file in force |
 | Automatic Geo updates with no database file on disk | Not scheduled | Scheduled |
 | A `hosts` entry that maps a name to itself, such as `a.example: a.example` | Loaded; an address lookup of the name never returns, nor does loading a later entry that points at the name | Loaded; the entry is skipped, noted at `info`, and the name is resolved by DNS. A cycle through two or more entries is refused, as in mihomo |
 | A regular expression with .NET-only syntax, such as the `(?n)` option or a control escape like `\cA` | Accepted | In a group's or a proxy provider's `filter` or `exclude-filter`, `override.proxy-name`, or a `DOMAIN-REGEX`, `PROCESS-NAME-REGEX` or `PROCESS-PATH-REGEX` rule in the profile: refused when loading, and the error names the pattern. In a classical rule provider: the entry is skipped and a warning is logged, as mihomo does with an entry it cannot compile. When a pattern does not compile as written, a `-` after a class escape inside brackets (`[\w-.]`, `[\d-z]`), an unescaped `[` inside brackets (`[a[b]`) and `&` and `~` there are read as literals, as in mihomo, and the pattern is compiled again; one that compiles as written, such as `^[a[b]]$` or `[a&&b]`, keeps Rust's reading |
@@ -324,14 +326,15 @@ their names in the connection's chain. They are not listed among the proxies.
 Concord serves the Clash REST and WebSocket API, in mihomo's shapes, for dashboards such as metacubexd, zashboard and yacd, with the same
 paths, fields, status codes, `Authorization: Bearer` secret and CORS. The differences:
 
-- Not served, answered with status 501: `/restart`, `/upgrade` (core, UI and geo), `/debug`, `/storage`, and `/ui`
-  unless `external-ui` is served.
+- Not served, answered with status 501: `/restart`, `/upgrade` (core and geo), `/debug`, `/storage`, and `/ui` and
+  `/upgrade/ui` unless `external-ui` is served.
 - `external-ui` is served as in mihomo: a `GET` for `/ui` is redirected to `/ui/`, and the files under the directory
   are served there without the `secret`: every file in it, so an `external-ui` of the home directory itself serves
   `config.yaml` and the `secret` in it, as in mihomo. Other methods on those paths need the `secret` before they get their 405.
   `external-ui-name` is checked to stay inside the directory and does not move what is served: a dashboard in
-  `<external-ui>/<name>` is at `/ui/<name>/`. `external-ui-url` is not supported; nothing is downloaded. The directory
-  is read at start and on `SIGHUP`, with `external-controller` and `secret`; `PUT /configs` does not change it.
+  `<external-ui>/<name>` is at `/ui/<name>/`. An empty or missing directory is filled from `external-ui-url` as in
+  mihomo, but once the core runs, where mihomo waits for the download. The directory is read at start and on `SIGHUP`,
+  with `external-controller` and `secret`; `PUT /configs` does not change it.
 - `PATCH /configs` changes what Concord changes live: `mode`, `log-level`, `ipv6`, `allow-lan`, `bind-address`,
   `lan-allowed-ips`, `lan-disallowed-ips`, `mixed-port`, `tcp-concurrent`, `find-process-mode` and, when Concord runs
   on its own, `tun`. A request that names any other setting (ports other than `mixed-port`, `interface-name`,
@@ -339,7 +342,8 @@ paths, fields, status codes, `Authorization: Bearer` secret and CORS. The differ
   applied; mihomo applies them.
 - `PUT /configs` reads a `path` only inside the home directory; `SAFE_PATHS` is not read. The profile, given by
   `path` or `payload` or, with neither, the file `concord run` started with, replaces the working `config.yaml` once
-  it is installed, and is not installed when that file cannot be written; mihomo leaves the file alone.
+  it is installed, and is not installed when that file cannot be written; mihomo leaves the file alone, as does
+  Concord started with mihomo's options.
 - `PUT /configs` without `force=true` keeps `port`, `socks-port`, `mixed-port`, `redir-port`, `tproxy-port`,
   `allow-lan`, `bind-address`, `lan-allowed-ips`, `lan-disallowed-ips` and `skip-auth-prefixes` as they are, as mihomo
   does; `?force=true` takes them from the profile. The listeners of `ss-config`, `vmess-config` and `tuic-server`
@@ -354,8 +358,8 @@ paths, fields, status codes, `Authorization: Bearer` secret and CORS. The differ
 - `/version` reports Concord's version with `meta: true`. Dashboards compare it with mihomo's releases, so they may
   offer a core update; the update itself answers 501.
 - In `/rules`, `size` is always -1; `extra.hitAt` and `extra.missAt` are whole-second UTC timestamps (stored in 4 bytes per rule to keep counters within 24 bytes per rule) rather than local-timezone `RFC3339Nano`.
-- `GET /configs` omits `etag-support` and the inert switches that only choose mihomo internals (`geodata-mode`,
-  `geodata-loader`, `geosite-matcher`, `geox-url.geo-ip`, and `tun.stack`); a `PATCH /configs` ignores any
+- `GET /configs` omits `etag-support` and the inert switches that only choose mihomo internals
+  (`geodata-loader`, `geosite-matcher` and `tun.stack`); a `PATCH /configs` ignores any
   `tun.stack`. The `tun` object carries `enable`, `device`, `dns-hijack`, `auto-route`, `auto-detect-interface`
   and `mtu` (omitting mihomo's default TUN addresses, `recvmsgx` and `processors-per-channel`). Other settings
   Concord does not have keep mihomo's zero values.

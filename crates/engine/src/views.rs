@@ -239,6 +239,11 @@ pub(crate) fn host_owns_controller(
             "external-ui-name",
             !std::mem::take(&mut general.external_ui_name).is_empty(),
         ),
+        (
+            "external-ui-url",
+            std::mem::take(&mut general.external_ui_url)
+                != concord_config::general::General::default().external_ui_url,
+        ),
     ];
     for (key, _) in written.into_iter().filter(|(_, written)| *written) {
         tracing::info!("[Config] {key}: {MESSAGE}");
@@ -304,7 +309,15 @@ mod tests {
             external_ui_name: "zash".into(),
             ..Default::default()
         };
-        for (key, mut general) in [("external-ui", dir), ("external-ui-name", name)] {
+        let url = General {
+            external_ui_url: "https://a.test/ui.zip".into(),
+            ..Default::default()
+        };
+        for (key, mut general) in [
+            ("external-ui", dir),
+            ("external-ui-name", name),
+            ("external-ui-url", url),
+        ] {
             let mut warnings = Vec::new();
             host_owns_controller(&mut general, &mut warnings);
             assert_eq!(general.external_ui, "", "{key}");

@@ -1,7 +1,8 @@
 use std::pin::Pin;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::task::{Context, Poll};
 
+use concord_common::sync::AtomicU64;
 use concord_common::{Attached, DirectIo, OwnedTcp, Stream};
 use concord_group::Traffic;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};

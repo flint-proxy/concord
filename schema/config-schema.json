@@ -31,6 +31,7 @@
       "sniffer",
       "hosts",
       "geox-url",
+      "geodata-mode",
       "geo-auto-update",
       "geo-update-interval",
       "profile",
@@ -49,6 +50,7 @@
       "external-controller-cors",
       "external-ui",
       "external-ui-name",
+      "external-ui-url",
       "bind-address",
       "lan-allowed-ips",
       "lan-disallowed-ips",
@@ -71,7 +73,6 @@
       "external-controller-unix",
       "external-controller-tls",
       "external-controller-routing-mark",
-      "external-ui-url",
       "external-doh-server",
       "global-client-fingerprint",
       "lgbm-auto-update",
@@ -79,7 +80,6 @@
       "lgbm-url"
     ],
     "inert": [
-      "geodata-mode",
       "geodata-loader",
       "geosite-matcher"
     ],
@@ -287,6 +287,8 @@
       "exclude-uid",
       "exclude-src-port",
       "exclude-dst-port",
+      "iproute2-table-index",
+      "iproute2-rule-index",
       "inet4-route-address",
       "inet6-route-address",
       "inet4-route-exclude-address",
@@ -301,8 +303,6 @@
     "t2": [
       "dns-mode",
       "inet6-address",
-      "iproute2-table-index",
-      "iproute2-rule-index",
       "loopback-address",
       "include-uid-range",
       "exclude-uid-range",
@@ -428,16 +428,16 @@
   "geox-url": {
     "t0": [
       "mmdb",
+      "geoip",
       "asn",
       "geosite"
     ],
     "t1": [],
     "t2": [],
-    "inert": [
-      "geoip"
-    ],
+    "inert": [],
     "defaults": {
       "mmdb": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.metadb",
+      "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat",
       "asn": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/GeoLite2-ASN.mmdb",
       "geosite": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geosite.dat"
     }

@@ -24,6 +24,7 @@ pub(crate) struct Resources {
     /// Cancelled once the apply in progress has answered, or when none holds it; until then
     /// each provider's first load keeps its outcome to itself.
     answered: Mutex<CancellationToken>,
+    dashboard: tokio::sync::Mutex<()>,
 }
 
 impl Resources {
@@ -36,6 +37,7 @@ impl Resources {
             home: ArcSwapOption::empty(),
             rule_providers: Arc::default(),
             answered: Mutex::new(answered),
+            dashboard: Default::default(),
         }
     }
 
@@ -53,6 +55,10 @@ impl Resources {
 
     pub(crate) fn geo(&self) -> &Arc<GeoUpdater> {
         &self.geo
+    }
+
+    pub(super) fn dashboard(&self) -> &tokio::sync::Mutex<()> {
+        &self.dashboard
     }
 
     pub(crate) fn fetcher(&self) -> &Arc<TunnelFetcher> {

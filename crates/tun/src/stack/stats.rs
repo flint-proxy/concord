@@ -1,5 +1,6 @@
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 
+use concord_common::sync::AtomicU64;
 use concord_netstack::wire::DropReason;
 
 #[derive(Default)]

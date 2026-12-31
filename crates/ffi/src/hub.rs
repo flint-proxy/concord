@@ -2,11 +2,11 @@ use std::collections::HashMap;
 use std::io;
 #[cfg(unix)]
 use std::os::fd::OwnedFd;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use concord_api::Control;
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicU64, lock};
 use concord_message::{Incoming, MessageChannel, MessageReader, MessageWriter, SendError};
 use concord_rpc::Server;
 use tokio::runtime::Handle;

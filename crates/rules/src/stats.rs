@@ -5,10 +5,10 @@
 
 use std::collections::HashMap;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicI64, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use concord_common::sync::lock;
+use concord_common::sync::{AtomicI64, AtomicU64, lock};
 
 use crate::eval::Node;
 use crate::prog::{Op, Prog};

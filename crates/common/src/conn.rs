@@ -1,9 +1,10 @@
 use std::io;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
+use crate::sync::AtomicU64;
 use tokio_util::sync::CancellationToken;
 
 use crate::addr::{Host, Network};

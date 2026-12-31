@@ -27,7 +27,7 @@ Usage: concord run [-c <file>] [-d <directory>] [options]
 The profile is copied to <directory>/config.yaml, which the core owns. SIGHUP re-reads it.
 ";
 
-const CONFIG_FILE: &str = "config.yaml";
+pub const CONFIG_FILE: &str = "config.yaml";
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
@@ -38,6 +38,8 @@ pub enum Command {
 #[derive(Debug, PartialEq)]
 pub struct Options {
     pub config: Option<PathBuf>,
+    /// Never writes `config.yaml`, as mihomo does not.
+    pub keep_profile: bool,
     pub home: PathBuf,
     pub memory_watchdog: Option<bool>,
     pub memory_limit: Option<u64>,
@@ -91,6 +93,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
     };
     Ok(Command::Run(Options {
         config,
+        keep_profile: false,
         home,
         memory_watchdog,
         memory_limit,
@@ -126,6 +129,7 @@ pub async fn run(control: Arc<Control>, options: Options) -> ExitCode {
         None => ExitCode::SUCCESS,
         Some(Ok(home)) => {
             eprintln!("[INFO] started");
+            fetch_dashboard(&control);
             serve(&control, &options, &home, terminated, hangup).await;
             ExitCode::SUCCESS
         }
@@ -173,6 +177,9 @@ async fn start(control: &Arc<Control>, options: &Options) -> Result<PathBuf, Str
 fn point(control: &Control, options: &Options) -> std::io::Result<()> {
     let config = options.config.as_deref().map(absolute).transpose()?;
     control.set_started_from(config);
+    if options.keep_profile {
+        control.keep_working_profile();
+    }
     Ok(())
 }
 
@@ -203,7 +210,7 @@ async fn load(control: &Control, options: &Options, home: &Path) -> Result<(), S
                     fell_back: Some(true),
                     ..
                 }
-            ) =>
+            ) && !options.keep_profile =>
         {
             eprintln!(
                 "[ERROR] {}: {err}; running the built-in default",
@@ -219,8 +226,19 @@ async fn load(control: &Control, options: &Options, home: &Path) -> Result<(), S
     Ok(())
 }
 
+fn fetch_dashboard(control: &Arc<Control>) {
+    let control = Arc::clone(control);
+    tokio::spawn(async move {
+        match control.download_dashboard(true).await {
+            Ok(true) => eprintln!("[INFO] downloaded the dashboard into external-ui"),
+            Ok(false) => {}
+            Err(err) => eprintln!("[WARNING] external-ui-url: {err}"),
+        }
+    });
+}
+
 async fn serve(
-    control: &Control,
+    control: &Arc<Control>,
     options: &Options,
     home: &Path,
     mut terminated: Pin<&mut impl Future<Output = ()>>,
@@ -236,7 +254,10 @@ async fn serve(
             reloaded = load(control, options, home) => reloaded,
         };
         match reloaded {
-            Ok(()) => eprintln!("[INFO] reloaded the config"),
+            Ok(()) => {
+                eprintln!("[INFO] reloaded the config");
+                fetch_dashboard(control);
+            }
             Err(message) => eprintln!("[ERROR] reload: {message}"),
         }
     }
@@ -320,6 +341,7 @@ mod tests {
     fn config_and_directory_are_read_in_either_spelling() {
         let expected = Command::Run(Options {
             config: Some(PathBuf::from("a.yaml")),
+            keep_profile: false,
             home: PathBuf::from("home"),
             memory_watchdog: None,
             memory_limit: None,
@@ -329,6 +351,7 @@ mod tests {
         assert_eq!(parse_args(&["-c", "a.yaml", "-d", "home"]), Ok(expected));
         let expected = Command::Run(Options {
             config: Some(PathBuf::from("a.yaml")),
+            keep_profile: false,
             home: PathBuf::from("home"),
             memory_watchdog: Some(true),
             memory_limit: Some(104_857_600),
@@ -396,6 +419,7 @@ mod tests {
         let control = standalone_control(dir.path()).await;
         let options = Options {
             config: Some(config.clone()),
+            keep_profile: false,
             home: dir.path().to_path_buf(),
             memory_watchdog: None,
             memory_limit: None,
@@ -452,6 +476,7 @@ mod tests {
     #[cfg(unix)]
     fn run_options(home: &Path, config: Option<&str>) -> Options {
         Options {
+            keep_profile: false,
             config: config.map(|name| home.join(name)),
             home: home.to_path_buf(),
             memory_watchdog: None,
@@ -497,6 +522,7 @@ mod tests {
         let control = standalone_control(dir.path()).await;
         let options = Options {
             config: Some(config.clone()),
+            keep_profile: false,
             home: dir.path().to_path_buf(),
             memory_watchdog: Some(true),
             memory_limit: Some(256 << 20),

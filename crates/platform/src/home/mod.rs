@@ -25,7 +25,9 @@ use std::io::{self, Read as _, Write};
 use std::os::fd::{AsFd as _, BorrowedFd};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
+
+use concord_common::sync::AtomicU64;
 
 /// Identifies whether a caller-supplied file path crosses an embedded host boundary or comes
 /// from a standalone CLI / direct library call.

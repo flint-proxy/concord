@@ -45,9 +45,10 @@ pub use concord_rules::Need;
 pub use concord_tunnel::{MatchedRule, RouteMatch};
 pub use engine::ListedProxyProvider;
 pub use engine::{
-    ControllerPatch, Engine, EngineConfig, GeneralPatch, GeoPatch, Installed, Legacy, LifeTicket,
-    MitmService, OnCommitted, Outcome, PeerAdmission, ProfileFile, ProfileSource, Providers,
-    SavedController, SelectFailure, SetupRequest, Standing, TunPatch, UpdateRequest,
+    ControllerPatch, Dashboard, Engine, EngineConfig, GeneralPatch, GeoPatch, Installed, Legacy,
+    LifeTicket, LinkAnswer, LinkError, MitmService, NodeLink, OnCommitted, Outcome, PeerAdmission,
+    ProfileFile, ProfileSource, Providers, SavedController, SelectFailure, SetupRequest, Standing,
+    TunPatch, UpdateRequest,
 };
 pub use error::Failure;
 pub use faults::{Service, ServiceFault};

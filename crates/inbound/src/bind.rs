@@ -23,8 +23,8 @@ pub(crate) struct BindKey {
     pub mark: u32,
 }
 
-/// `listener.go`'s `genAddr`: loopback unless the LAN is allowed, and `*` is the
-/// dual-stack wildcard.
+/// `listener.go`'s `genAddr`: loopback unless the LAN is allowed. `*` and the wildcard of either
+/// family are dual-stack, as Go listens on them.
 pub(crate) fn resolve_host(allow_lan: bool, bind_address: &str) -> io::Result<BindHost> {
     if !allow_lan {
         return Ok(BindHost::Ip(Ipv4Addr::LOCALHOST.into()));
@@ -37,7 +37,10 @@ pub(crate) fn resolve_host(allow_lan: bool, bind_address: &str) -> io::Result<Bi
             .trim_start_matches('[')
             .trim_end_matches(']')
             .parse::<IpAddr>()
-            .map(BindHost::Ip)
+            .map(|ip| match ip.is_unspecified() {
+                true => BindHost::Wildcard,
+                false => BindHost::Ip(ip),
+            })
             .map_err(|_| {
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
@@ -180,7 +183,13 @@ mod tests {
             resolve_host(false, "0.0.0.0").unwrap(),
             BindHost::Ip(Ipv4Addr::LOCALHOST.into())
         );
-        assert_eq!(resolve_host(true, "*").unwrap(), BindHost::Wildcard);
+        for every in ["*", "", "0.0.0.0", "::", "[::]"] {
+            assert_eq!(
+                resolve_host(true, every).unwrap(),
+                BindHost::Wildcard,
+                "{every}"
+            );
+        }
         assert_eq!(
             resolve_host(true, "[::1]").unwrap(),
             BindHost::Ip(Ipv6Addr::LOCALHOST.into())

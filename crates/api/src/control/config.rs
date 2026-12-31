@@ -70,6 +70,11 @@ impl Control {
         self.engine.set_started_from(file);
     }
 
+    /// See [`concord_engine::Engine::keep_working_profile`].
+    pub fn keep_working_profile(&self) {
+        self.engine.keep_working_profile();
+    }
+
     /// Startup CLI watchdog defaults (`concord run`): lower precedence than explicit host patches,
     /// higher than profile YAML, and preserved across `SIGHUP` and controller reloads.
     pub fn set_cli_watchdog_options(&self, options: Options) {

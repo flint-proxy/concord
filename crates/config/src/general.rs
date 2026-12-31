@@ -105,6 +105,8 @@ pub struct General {
     pub disable_keep_alive: bool,
     pub global_ua: String,
     pub etag_support: bool,
+    /// Whether GEOIP reads `GeoIP.dat` and not the mmdb.
+    pub geodata_mode: bool,
     pub geo_auto_update: bool,
     pub geo_update_interval: u32,
     pub external_controller: String,
@@ -112,6 +114,7 @@ pub struct General {
     pub external_controller_cors: ControllerCors,
     pub external_ui: String,
     pub external_ui_name: String,
+    pub external_ui_url: String,
     pub memory_watchdog: bool,
     pub memory_limit: u64,
     pub memory_safety_margin: u64,
@@ -136,6 +139,7 @@ impl Default for General {
             disable_keep_alive: false,
             global_ua: DEFAULT_GLOBAL_UA.to_string(),
             etag_support: true,
+            geodata_mode: false,
             geo_auto_update: false,
             geo_update_interval: 24,
             external_controller: String::new(),
@@ -143,6 +147,7 @@ impl Default for General {
             external_controller_cors: ControllerCors::default(),
             external_ui: String::new(),
             external_ui_name: String::new(),
+            external_ui_url: DEFAULT_UI_URL.to_owned(),
             memory_watchdog: false,
             memory_limit: 0,
             memory_safety_margin: 0,
@@ -150,6 +155,10 @@ impl Default for General {
         }
     }
 }
+
+/// mihomo's `external-ui-url` default (`config/config.go`, `DefaultRawConfig`).
+const DEFAULT_UI_URL: &str =
+    "https://github.com/MetaCubeX/metacubexd/archive/refs/heads/gh-pages.zip";
 
 /// Never refuses the profile: these count only when the core owns it, and a host's profile
 /// loads whatever they hold.
@@ -232,6 +241,7 @@ impl General {
             general.global_ua = ua;
         }
         general.etag_support = f.opt_bool("etag-support")?.unwrap_or(true);
+        general.geodata_mode = f.boolean("geodata-mode")?;
         general.geo_auto_update = f.boolean("geo-auto-update")?;
         general.geo_update_interval =
             f.loose("geo-update-interval", general.geo_update_interval)?;
@@ -239,6 +249,10 @@ impl General {
         general.secret = f.string("secret")?;
         general.external_ui = text_or_skipped(&mut f, "external-ui");
         general.external_ui_name = text_or_skipped(&mut f, "external-ui-name");
+        let url = text_or_skipped(&mut f, "external-ui-url");
+        if !url.is_empty() {
+            general.external_ui_url = url;
+        }
         general.memory_watchdog = f.boolean("memory-watchdog")?;
         general.memory_limit = f.loose("memory-limit", 0)?;
         general.memory_safety_margin = f.loose("memory-safety-margin", 0)?;

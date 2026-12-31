@@ -32,6 +32,7 @@ members = [
     "crates/embed",
     "crates/test-support",
     "bins/desktop",
+    "bins/flint",
     "bins/android",
     "bins/ios",
     "bins/ohos",
@@ -39,7 +40,7 @@ members = [
     "tools/bench",
     "xtask",
 ]
-exclude = ["vendor/boring", "vendor/cpufeatures", "vendor/easytier-proto", "vendor/gotatun", "vendor/h3", "vendor/h3-quinn", "vendor/h2", "vendor/mio", "vendor/quinn", "vendor/quinn-proto", "vendor/quinn-udp", "vendor/rustls", "vendor/shadowsocks", "vendor/tokio", "vendor/ts_tunnel", "vendor/tun-rs"]
+exclude = ["vendor/boring", "vendor/cpufeatures", "vendor/easytier-proto", "vendor/gotatun", "vendor/h3", "vendor/h3-quinn", "vendor/h2", "vendor/mio", "vendor/quinn", "vendor/quinn-proto", "vendor/quinn-udp", "vendor/rquickjs-core", "vendor/rustls", "vendor/shadowsocks", "vendor/tokio", "vendor/ts_tunnel", "vendor/tun-rs"]
 
 [workspace.package]
 version = "0.1.1"
@@ -176,6 +177,7 @@ rtnetlink = "0.24"
 base64 = "0.23"
 scopeguard = "1.2"
 clap = { version = "4.5", features = ["derive", "env"] }
+portable-atomic = { version = "1", default-features = false, features = ["fallback"] }
 compact_str = { version = "0.10", features = ["serde"] }
 hex = "0.4"
 lzokay-native = { version = "0.2.1", default-features = false, features = ["decompress"] }
@@ -218,6 +220,8 @@ jaq-core = { version = "3.1", default-features = false, features = ["std"] }
 jaq-std = { version = "3.0", default-features = false, features = ["std", "format", "log", "math", "regex", "time"] }
 jaq-json = { version = "2.0", default-features = false, features = ["std", "sync"] }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+zip = { version = "9.10.1", default-features = false, features = ["deflate-flate2"] }
+tar = { version = "0.4.47", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -367,6 +371,7 @@ tun-rs = { path = "vendor/tun-rs" }
 quinn = { path = "vendor/quinn" }
 quinn-proto = { path = "vendor/quinn-proto" }
 quinn-udp = { path = "vendor/quinn-udp" }
+rquickjs-core = { path = "vendor/rquickjs-core" }
 shadowsocks = { path = "vendor/shadowsocks" }
 mio = { path = "vendor/mio" }
 tokio = { path = "vendor/tokio" }
