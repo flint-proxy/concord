@@ -191,12 +191,10 @@ fn compare(path: &str, theirs: &Value, ours: &Value, out: &mut Vec<String>) {
 
 /// Differences `docs/compatibility.md` lists. A list mihomo leaves `null` where
 /// Concord writes `[]` is not compared.
-const ACCEPTED: [&str; 12] = [
+const ACCEPTED: [&str; 10] = [
     "/configs/etag-support: only mihomo",
     "/configs/geodata-loader: only mihomo",
-    "/configs/geodata-mode: only mihomo",
     "/configs/geosite-matcher: only mihomo",
-    "/configs/geox-url/geo-ip: only mihomo",
     "/configs/lan-allowed-ips: mihomo array Concord null",
     "/configs/lan-disallowed-ips: mihomo array Concord null",
     "/configs/tun/inet4-address: only mihomo",

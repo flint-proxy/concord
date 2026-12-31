@@ -87,6 +87,8 @@ impl<'a> MatchCtx<'a> {
 pub struct CompileEnv {
     pub geo: Arc<GeoStore>,
     pub rule_sets: Arc<RuleSetStore>,
+    /// Whether GEOIP reads `GeoIP.dat` and not the mmdb.
+    pub geodata_mode: bool,
     /// Runs shorter than this stay as individual rules.
     pub merge_min: usize,
 }
@@ -96,8 +98,14 @@ impl CompileEnv {
         CompileEnv {
             geo,
             rule_sets,
+            geodata_mode: false,
             merge_min: 8,
         }
+    }
+
+    pub fn with_geodata_mode(mut self, geodata_mode: bool) -> Self {
+        self.geodata_mode = geodata_mode;
+        self
     }
 }
 

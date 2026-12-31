@@ -322,8 +322,8 @@ fake-IP flush and geo updates. A provider a dashboard updates shows its new node
 database, whatever started it: a provider's first load, a retry after a failure, its interval, its file changing,
 `provider.update`, `provider.sideLoad`, `geo.update`, `geo.updateUsed`, the automatic geo update, a geo database a profile needs and
 lacks, and the same requests from a dashboard. Each fetch is `updating`, then `updated` (the content in force
-changed), `unchanged` (fetched, and the same), or `failed` with `error`. A geo database is named `MMDB`, `ASN` or
-`GEOSITE`. Every step of a provider's first load waits until the `config.apply` that made it has finished, so a
+changed), `unchanged` (fetched, and the same), or `failed` with `error`. A geo database is named `MMDB`, `GEOIP`
+(`GeoIP.dat`), `ASN` or `GEOSITE`. Every step of a provider's first load waits until the `config.apply` that made it has finished, so a
 host that reads `provider.list` on it finds the provider; on the connection it may still arrive just before that
 apply's answer. A fetch cut short by a newer apply or by shutdown ends with `failed` and the error `superseded`, so
 every `updating` has an end. There is no switch: these come hours apart, and none carries a `seq`, because a host

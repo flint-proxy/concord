@@ -100,14 +100,11 @@ impl GeoFault {
 impl RuleSet {
     fn heap_bytes(&self) -> usize {
         let domains = |set: &Option<DomainSet>| set.as_ref().map_or(0, DomainSet::heap_bytes);
-        let ranges = |set: &IpCidrSet| {
-            std::mem::size_of_val(set.v4_ranges()) + std::mem::size_of_val(set.v6_ranges())
-        };
         match &self.body {
             Body::Domain(set) => domains(set),
-            Body::Ip(set) => ranges(set),
+            Body::Ip(set) => set.heap_bytes(),
             Body::Classical { heap_bytes, .. } => *heap_bytes,
-            Body::Mixed { domains: set, ips } => domains(set) + ranges(ips),
+            Body::Mixed { domains: set, ips } => domains(set) + ips.heap_bytes(),
         }
     }
 

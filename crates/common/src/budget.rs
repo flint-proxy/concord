@@ -10,7 +10,7 @@ use std::io::{self, Read};
 /// when no explicit `size-limit` is configured (`.agents/reference-choices.md`).
 pub const DEFAULT_RESOURCE_LIMIT: u64 = 64 * 1024 * 1024;
 
-/// Default byte cap for Geo databases (`MMDB`, `ASN`, `GeoSite.dat`) on download, validation
+/// Default byte cap for Geo databases (`MMDB`, `ASN`, the `.dat` files) on download, validation
 /// and streaming reads (`.agents/reference-choices.md`).
 pub const DEFAULT_GEO_LIMIT: u64 = 128 * 1024 * 1024;
 

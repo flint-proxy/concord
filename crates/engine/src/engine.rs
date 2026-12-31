@@ -48,6 +48,8 @@ mod events;
 #[cfg(test)]
 mod fetch_tests;
 #[cfg(test)]
+mod geoip_tests;
+#[cfg(test)]
 mod idle_tests;
 mod install;
 mod life;

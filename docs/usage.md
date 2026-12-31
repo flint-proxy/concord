@@ -51,11 +51,11 @@ mihomo -v                      # Mihomo-compatible Concord v0.1.1 linux aarch64
 
 `-d` and `-f`, or `CLASH_HOME_DIR` and `CLASH_CONFIG_FILE`, name the home directory and the profile, which default to
 `~/.config/mihomo` and `config.yaml` in it. A home without a profile gets one with `mixed-port: 7890`, as in mihomo. The
-profile is run where it is and never rewritten, not by a reload through the controller either, unlike with
-`concord run -c`. `-m` has no effect. With no argument at all, Concord runs this way when it is named `mihomo` or one of
-those variables is set. Options and variables that Concord cannot honour (`-secret`, `-ext-ctl` and its variants,
-`-ext-ui`, `-config`, `-age-secret-key`, `-post-up`, `-post-down`) stop it with an error that names them, as do the
-subcommands `generate`, `convert-ruleset`, `age` and `yq`.
+profile is run where it is and never rewritten, not by a reload through the controller either, unlike with `concord run
+-c`. `-m` turns `geodata-mode` on in a profile that does not set it. With no argument at all, Concord runs this way when
+it is named `mihomo` or one of those variables is set. Options and variables that Concord cannot honour (`-secret`,
+`-ext-ctl` and its variants, `-ext-ui`, `-config`, `-age-secret-key`, `-post-up`, `-post-down`) stop it with an error
+that names them, as do the subcommands `generate`, `convert-ruleset`, `age` and `yq`.
 
 ### Running As A Server
 
@@ -207,6 +207,23 @@ The home directory (`-d`, default `~/.config/concord`) holds:
 `GEOIP` reads `Country.mmdb` (or `geoip.metadb`), `IP-ASN` reads `ASN.mmdb` and `GEOSITE` reads `GeoSite.dat` from
 the home directory. A file that a rule needs and the directory lacks is downloaded from the profile's `geox-url`,
 which defaults to the `MetaCubeX/meta-rules-dat` releases. Files placed there beforehand are used as they are.
+
+With `geodata-mode: true`, `GEOIP` reads `GeoIP.dat` instead, which can hold categories other than countries, and the
+mmdb is not needed:
+
+```yaml
+geodata-mode: true
+geox-url:
+  geoip: https://example.com/geoip.dat
+rules:
+  - GEOIP,zkeenip,PROXY
+```
+
+The mode covers every condition on a country: in `rules`, `sub-rules` and rule sets, in the sniffer's `geoip:`
+addresses and in `dns.fallback-filter.geoip-code`. Only the categories in use are kept in memory. A category that the
+file does not have fails the profile, as in mihomo, and in a rule set leaves out the line with a warning. The same goes
+for `GEOSITE`. `concord -t` does not open these files, so it does not see a category that is missing. An mmdb does not
+say which codes it holds, so without `geodata-mode` a rule for a code it lacks matches nothing and is not reported.
 
 ## Dashboards
 

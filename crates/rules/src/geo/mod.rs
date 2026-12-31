@@ -1,42 +1,63 @@
 //! A missing file is [`GeoError::Missing`] from `ensure` and `site_slot`
 //! (where mihomo downloads it); until loaded, rules that need it do not match.
 
+mod country;
 pub(crate) mod dat;
 mod mmdb;
 mod regexes;
+mod slots;
 
-use std::collections::HashMap;
 use std::fmt;
 use std::io::{Read, Seek};
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::Arc;
 
 use arc_swap::{ArcSwap, ArcSwapOption};
-use concord_common::addr::{is_lan, unmap};
+use concord_common::addr::unmap;
 use concord_common::budget::DEFAULT_GEO_LIMIT;
-use concord_common::sync::lock;
+use concord_common::cidr::IpCidrSet;
 
+pub use country::{Country, MmdbSlot};
 pub use dat::{DatError, SiteMatcher};
 pub use mmdb::AsnRecord;
+pub use slots::Slot;
 
 use dat::MatchPolarity;
 use mmdb::{AsnDb, IpDb, Source};
+use slots::{Category, Slots};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GeoFile {
     Mmdb,
+    /// `GeoIP.dat`, which GEOIP reads in place of the mmdb under `geodata-mode`.
+    GeoIp,
     Asn,
     GeoSite,
 }
 
 impl GeoFile {
-    pub const ALL: [GeoFile; 3] = [GeoFile::Mmdb, GeoFile::Asn, GeoFile::GeoSite];
+    pub const ALL: [GeoFile; 4] = [
+        GeoFile::Mmdb,
+        GeoFile::GeoIp,
+        GeoFile::Asn,
+        GeoFile::GeoSite,
+    ];
+
+    /// What a config under this `geodata-mode` reads.
+    pub fn read_by(geodata_mode: bool) -> [GeoFile; 3] {
+        let countries = match geodata_mode {
+            true => GeoFile::GeoIp,
+            false => GeoFile::Mmdb,
+        };
+        [countries, GeoFile::Asn, GeoFile::GeoSite]
+    }
 
     /// The name the control surface and events use.
     pub fn kind(self) -> &'static str {
         match self {
             GeoFile::Mmdb => "MMDB",
+            GeoFile::GeoIp => "GEOIP",
             GeoFile::Asn => "ASN",
             GeoFile::GeoSite => "GEOSITE",
         }
@@ -50,6 +71,7 @@ impl GeoFile {
     pub fn label(self) -> &'static str {
         match self {
             GeoFile::Mmdb | GeoFile::Asn => self.kind(),
+            GeoFile::GeoIp => "GeoIP",
             GeoFile::GeoSite => "GeoSite",
         }
     }
@@ -57,6 +79,7 @@ impl GeoFile {
     fn candidates(self) -> &'static [&'static str] {
         match self {
             GeoFile::Mmdb => &["Country.mmdb", "geoip.db", "geoip.metadb", "GEOIP.metadb"],
+            GeoFile::GeoIp => &["GeoIP.dat"],
             GeoFile::Asn => &["ASN.mmdb"],
             GeoFile::GeoSite => &["GeoSite.dat", "GEOSITE.dat"],
         }
@@ -65,6 +88,7 @@ impl GeoFile {
     fn default_name(self) -> &'static str {
         match self {
             GeoFile::Mmdb => "geoip.metadb",
+            GeoFile::GeoIp => "GeoIP.dat",
             GeoFile::Asn => "ASN.mmdb",
             GeoFile::GeoSite => "GeoSite.dat",
         }
@@ -75,8 +99,7 @@ impl fmt::Display for GeoFile {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             GeoFile::Mmdb => "MMDB",
-            GeoFile::Asn => "ASN.mmdb",
-            GeoFile::GeoSite => "GeoSite.dat",
+            file => file.default_name(),
         })
     }
 }
@@ -91,11 +114,16 @@ pub enum GeoError {
         file: GeoFile,
         source: Arc<dyn std::error::Error + Send + Sync>,
     },
-    InvalidSite {
+    InvalidDat {
+        file: GeoFile,
         source: Arc<DatError>,
     },
+    UnknownCountry {
+        code: String,
+        file: String,
+    },
     Load(String),
-    DecodeSite {
+    Decode {
         file: String,
         source: Arc<DatError>,
     },
@@ -105,9 +133,11 @@ impl GeoError {
     /// Returns the corrupted geo file to replace when an error signals an invalid database.
     pub fn invalid_file(&self) -> Option<GeoFile> {
         match self {
-            GeoError::InvalidMmdb { file, .. } => Some(*file),
-            GeoError::InvalidSite { .. } => Some(GeoFile::GeoSite),
-            GeoError::Missing { .. } | GeoError::Load(_) | GeoError::DecodeSite { .. } => None,
+            GeoError::InvalidMmdb { file, .. } | GeoError::InvalidDat { file, .. } => Some(*file),
+            GeoError::Missing { .. }
+            | GeoError::UnknownCountry { .. }
+            | GeoError::Load(_)
+            | GeoError::Decode { .. } => None,
         }
     }
 }
@@ -117,9 +147,12 @@ impl fmt::Display for GeoError {
         match self {
             GeoError::Missing { file, path } => write!(f, "can't find {file}: {}", path.display()),
             GeoError::InvalidMmdb { file, source } => write!(f, "{file} invalid: {source}"),
-            GeoError::InvalidSite { source } => write!(f, "GeoSite.dat invalid: {source}"),
+            GeoError::InvalidDat { file, source } => write!(f, "{file} invalid: {source}"),
+            GeoError::UnknownCountry { code, file } => {
+                write!(f, "country code {code} not found in {file}")
+            }
             GeoError::Load(message) => f.write_str(message),
-            GeoError::DecodeSite { file, source } => {
+            GeoError::Decode { file, source } => {
                 write!(
                     f,
                     "failed to decode geodata file: {file}, base error: {source}"
@@ -133,26 +166,24 @@ impl std::error::Error for GeoError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             GeoError::InvalidMmdb { source, .. } => Some(source.as_ref()),
-            GeoError::InvalidSite { source } | GeoError::DecodeSite { source, .. } => {
+            GeoError::InvalidDat { source, .. } | GeoError::Decode { source, .. } => {
                 Some(source.as_ref())
             }
-            GeoError::Missing { .. } | GeoError::Load(_) => None,
+            GeoError::Missing { .. } | GeoError::UnknownCountry { .. } | GeoError::Load(_) => None,
         }
     }
 }
 
-pub struct SiteSlot {
-    matcher: ArcSwap<SiteMatcher>,
-}
+pub type SiteSlot = Slot<SiteMatcher>;
 
 impl SiteSlot {
     pub fn matches(&self, host: &str) -> bool {
-        self.matcher.load().matches(host)
+        self.load().matches(host)
     }
 }
 
 /// Single file-opening strategy for [`GeoStore`], covering both streaming file handles
-/// (`GeoSite.dat`) and bounded byte/mapping opens (`MMDB`/`ASN`).
+/// (`GeoSite.dat`, `GeoIP.dat`) and bounded byte/mapping opens (`MMDB`/`ASN`).
 pub trait GeoOpener: Send + Sync {
     fn open_file(&self, path: &Path) -> std::io::Result<std::fs::File> {
         std::fs::File::open(path)
@@ -169,26 +200,9 @@ struct DefaultGeoOpener;
 
 impl GeoOpener for DefaultGeoOpener {}
 
-pub enum Country {
-    Lan,
-    Code(Box<str>),
-}
-
-impl Country {
-    /// `codes` keeps what the database holds for `ip` from one condition to the next.
-    pub fn matches(&self, ip: IpAddr, geo: &GeoStore, codes: &mut Option<Vec<String>>) -> bool {
-        match self {
-            Country::Lan => is_lan(ip),
-            Country::Code(country) => codes
-                .get_or_insert_with(|| geo.country_codes(ip))
-                .iter()
-                .any(|code| **code == **country),
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct GeoMemory {
+    /// Of the mmdb, or of the ranges in use from `GeoIP.dat`.
     pub ip_source_bytes: Option<usize>,
     pub asn_source_bytes: Option<usize>,
     pub sites: Option<(usize, u64)>,
@@ -197,35 +211,25 @@ pub struct GeoMemory {
 pub struct GeoStore {
     opener: ArcSwap<Arc<dyn GeoOpener>>,
     dir: ArcSwap<PathBuf>,
-    mmdb: ArcSwapOption<IpDb>,
+    mmdb: ArcSwapOption<MmdbSlot>,
     asn: ArcSwapOption<AsnDb>,
-    /// The configs hold the slots: a category is in use while one of them does.
-    sites: Mutex<HashMap<String, Weak<SiteSlot>>>,
+    countries: Slots<IpCidrSet>,
+    sites: Slots<SiteMatcher>,
 }
 
 impl GeoStore {
     pub fn memory_usage(&self) -> GeoMemory {
+        let mmdb = self.mmdb.load();
+        let mmdb = mmdb.as_ref().map(|slot| slot.0.load().source_bytes);
+        let ranges = || {
+            let (count, bytes) = self.countries.memory()?;
+            (count > 0).then(|| usize::try_from(bytes).ok()).flatten()
+        };
         GeoMemory {
-            ip_source_bytes: self.mmdb.load().as_ref().map(|db| db.source_bytes),
+            ip_source_bytes: mmdb.or_else(ranges),
             asn_source_bytes: self.asn.load().as_ref().map(|db| db.source_bytes),
-            sites: self.site_memory(),
+            sites: self.sites.memory(),
         }
-    }
-
-    fn site_memory(&self) -> Option<(usize, u64)> {
-        // Publication holds this same lock across all slots. Pin the matchers before releasing it.
-        let matchers: Vec<_> = self
-            .sites
-            .try_lock()
-            .ok()?
-            .values()
-            .filter_map(Weak::upgrade)
-            .map(|slot| slot.matcher.load_full())
-            .collect();
-        let bytes = matchers.iter().try_fold(0u64, |sum, matcher| {
-            sum.checked_add(matcher.heap_bytes() as u64)
-        })?;
-        Some((matchers.len(), bytes))
     }
 
     pub fn new(dir: impl Into<PathBuf>) -> GeoStore {
@@ -235,7 +239,8 @@ impl GeoStore {
             dir: ArcSwap::from_pointee(dir.into()),
             mmdb: ArcSwapOption::empty(),
             asn: ArcSwapOption::empty(),
-            sites: Mutex::default(),
+            countries: Slots::default(),
+            sites: Slots::default(),
         }
     }
 
@@ -287,25 +292,17 @@ impl GeoStore {
         IpDb::validate(bytes).map_err(|message| mmdb::invalid(file, message))
     }
 
-    /// Puts `candidate` in place of `GeoSite.dat` through `replace` once every category in use
-    /// is built from it. Building leaves the registry free; it is held from the look that finds
-    /// nothing first asked for meanwhile until the matchers are published, so that none is read
-    /// from the old file and then missed.
-    pub fn replace_sites<R: Read + Seek, E>(
+    /// Puts `candidate` in place of a `.dat` file through `replace` once every category in use is
+    /// built from it.
+    pub fn replace_dat<R: Read + Seek, E>(
         &self,
-        mut candidate: R,
+        file: GeoFile,
+        candidate: R,
         replace: impl FnOnce() -> Result<(), E>,
     ) -> Result<Result<(), E>, GeoError> {
-        check_sites(&mut candidate)?;
-        let mut built = HashMap::new();
-        loop {
-            let sites = self.lock();
-            let unbuilt = unbuilt(&sites, &built);
-            if unbuilt.is_empty() {
-                return Ok(replace().map(|()| publish(&sites, built)));
-            }
-            drop(sites);
-            build(&mut candidate, unbuilt, &mut built)?;
+        match file {
+            GeoFile::GeoIp => self.countries.replace(candidate, replace),
+            _ => self.sites.replace(candidate, replace),
         }
     }
 
@@ -314,7 +311,8 @@ impl GeoStore {
         match file {
             GeoFile::Mmdb => self.mmdb.load().is_some(),
             GeoFile::Asn => self.asn.load().is_some(),
-            GeoFile::GeoSite => self.lock().values().any(|slot| slot.strong_count() > 0),
+            GeoFile::GeoIp => self.countries.in_use(),
+            GeoFile::GeoSite => self.sites.in_use(),
         }
     }
 
@@ -324,7 +322,14 @@ impl GeoStore {
                 let path = self.existing(file)?;
                 let source = self.open_source(&path, file)?;
                 let db = IpDb::from_source(source).map_err(|m| mmdb::invalid(file, m))?;
-                self.mmdb.store(Some(Arc::new(db)));
+                let db = Arc::new(db);
+                self.mmdb.rcu(|slot| {
+                    let new = || Arc::new(MmdbSlot(ArcSwap::new(db.clone())));
+                    Some(slot.clone().unwrap_or_else(new))
+                });
+                if let Some(slot) = &*self.mmdb.load() {
+                    slot.0.store(db);
+                }
                 Ok(())
             }
             GeoFile::Asn => {
@@ -334,17 +339,15 @@ impl GeoStore {
                 self.asn.store(Some(Arc::new(db)));
                 Ok(())
             }
-            GeoFile::GeoSite => {
-                // Opened under the registry: an install can replace the file until then.
-                let sites = self.lock();
-                let mut installed = self.open_sites()?;
-                check_sites(&mut installed)?;
-                let mut built = HashMap::new();
-                build(&mut installed, unbuilt(&sites, &built), &mut built)?;
-                publish(&sites, built);
-                Ok(())
-            }
+            GeoFile::GeoIp => self.countries.reload(|| self.open_dat(file)),
+            GeoFile::GeoSite => self.sites.reload(|| self.open_dat(file)),
         }
+    }
+
+    /// Lets go of the mmdb, for a config that reads `GeoIP.dat`; what still matches with it keeps
+    /// it until then.
+    pub fn release_mmdb(&self) {
+        self.mmdb.store(None);
     }
 
     fn open_source(&self, path: &Path, file: GeoFile) -> Result<Source, GeoError> {
@@ -358,7 +361,7 @@ impl GeoStore {
         let loaded = match file {
             GeoFile::Mmdb => self.mmdb.load().is_some(),
             GeoFile::Asn => self.asn.load().is_some(),
-            GeoFile::GeoSite => {
+            GeoFile::GeoIp | GeoFile::GeoSite => {
                 self.existing(file)?;
                 return Ok(());
             }
@@ -366,25 +369,28 @@ impl GeoStore {
         if loaded { Ok(()) } else { self.reload(file) }
     }
 
-    pub fn country(&self, name: &str) -> Result<Country, GeoError> {
+    pub fn country(&self, name: &str, geodata_mode: bool) -> Result<Country, GeoError> {
         let name = name.to_lowercase();
         if name == "lan" {
             return Ok(Country::Lan);
         }
-        self.ensure(GeoFile::Mmdb)?;
-        Ok(Country::Code(name.into()))
-    }
-
-    pub(crate) fn country_codes(&self, ip: IpAddr) -> Vec<String> {
-        let ip = unmap(ip);
-        let mut codes = Vec::new();
-        if let Some(db) = self.mmdb.load().as_ref() {
-            db.any_code(ip, |code| {
-                codes.push(code.to_string());
-                false
+        if geodata_mode {
+            let code = name.strip_prefix('!').unwrap_or(&name).to_string();
+            let ranges = self.category(&self.countries, code)?;
+            return Ok(Country::Dat {
+                spec: name.into(),
+                ranges,
             });
         }
-        codes
+        self.ensure(GeoFile::Mmdb)?;
+        let missing = || GeoError::Missing {
+            file: GeoFile::Mmdb,
+            path: self.path(GeoFile::Mmdb),
+        };
+        Ok(Country::Mmdb {
+            code: name.into(),
+            db: self.mmdb.load_full().ok_or_else(missing)?,
+        })
     }
 
     pub fn has_asn(&self) -> bool {
@@ -397,117 +403,76 @@ impl GeoStore {
     }
 
     pub fn site_slot(&self, code: &str) -> Result<Arc<SiteSlot>, GeoError> {
-        let key = code.to_lowercase();
-        let mut sites = self.lock();
-        if let Some(slot) = sites.get(&key).and_then(Weak::upgrade) {
-            return Ok(slot);
-        }
-        let matcher = self.load_site(&key)?;
-        let slot = Arc::new(SiteSlot {
-            matcher: ArcSwap::from_pointee(matcher),
-        });
-        sites.retain(|_, slot| slot.strong_count() > 0);
-        sites.insert(key, Arc::downgrade(&slot));
-        Ok(slot)
+        self.category(&self.sites, code.to_lowercase())
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Weak<SiteSlot>>> {
-        lock(&self.sites)
-    }
-
-    fn open_sites(&self) -> Result<std::fs::File, GeoError> {
-        let path = self.existing(GeoFile::GeoSite)?;
-        (**self.opener.load())
-            .open_file(&path)
-            .map_err(|err| decode_error(&path, &format!("failed to open file: {err}")))
-    }
-
-    fn load_site(&self, spec: &str) -> Result<SiteMatcher, GeoError> {
-        let path = self.path(GeoFile::GeoSite);
+    fn category<C: Category>(
+        &self,
+        slots: &Slots<C>,
+        spec: String,
+    ) -> Result<Arc<Slot<C>>, GeoError> {
+        let path = self.path(C::FILE);
         let name = path
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or_default();
-        site_matcher(spec, name, || self.open_sites())
+        slots.get(spec, name, || self.open_dat(C::FILE))
+    }
+
+    fn open_dat(&self, file: GeoFile) -> Result<std::fs::File, GeoError> {
+        let path = self.existing(file)?;
+        (**self.opener.load())
+            .open_file(&path)
+            .map_err(|err| decode_error(&path, &format!("failed to open file: {err}")))
     }
 }
 
-fn check_sites<R: Read + Seek>(candidate: &mut R) -> Result<(), GeoError> {
-    dat::validate_site_reader(candidate, "cn", DEFAULT_GEO_LIMIT).map_err(|err| {
-        GeoError::InvalidSite {
-            source: Arc::new(err),
+impl Category for SiteMatcher {
+    const FILE: GeoFile = GeoFile::GeoSite;
+
+    fn check(file: &mut (impl Read + Seek)) -> Result<(), GeoError> {
+        dat::validate_site_reader(file, "cn", DEFAULT_GEO_LIMIT).map_err(|err| {
+            GeoError::InvalidDat {
+                file: Self::FILE,
+                source: Arc::new(err),
+            }
+        })
+    }
+
+    fn read<R: Read + Seek>(
+        spec: &str,
+        file: &str,
+        open: impl FnOnce() -> Result<R, GeoError>,
+    ) -> Result<Self, GeoError> {
+        let (polarity, spec) = match spec.strip_prefix('!') {
+            Some(rest) => (MatchPolarity::Negated, rest),
+            None => (MatchPolarity::Positive, spec),
+        };
+        if spec.is_empty() {
+            return Err(GeoError::Load(
+                "country code could not be empty".to_string(),
+            ));
         }
-    })
-}
-
-fn unbuilt(
-    sites: &HashMap<String, Weak<SiteSlot>>,
-    built: &HashMap<String, SiteMatcher>,
-) -> Vec<String> {
-    sites
-        .iter()
-        .filter(|(spec, slot)| slot.strong_count() > 0 && !built.contains_key(*spec))
-        .map(|(spec, _)| spec.clone())
-        .collect()
-}
-
-fn build<R: Read + Seek>(
-    candidate: &mut R,
-    specs: Vec<String>,
-    built: &mut HashMap<String, SiteMatcher>,
-) -> Result<(), GeoError> {
-    for spec in specs {
-        let candidate = &mut *candidate;
-        let matcher = site_matcher(&spec, GeoFile::GeoSite.default_name(), move || {
-            candidate
-                .rewind()
-                .map_err(|err| GeoError::Load(err.to_string()))?;
-            Ok(candidate)
-        })?;
-        built.insert(spec, matcher);
-    }
-    Ok(())
-}
-
-fn publish(sites: &HashMap<String, Weak<SiteSlot>>, mut built: HashMap<String, SiteMatcher>) {
-    for (spec, slot) in sites {
-        if let Some(slot) = slot.upgrade()
-            && let Some(matcher) = built.remove(spec)
-        {
-            slot.matcher.store(Arc::new(matcher));
+        let mut parts = spec.split('@');
+        let list = parts.next().unwrap_or_default().trim();
+        let attrs: Vec<String> = parts
+            .map(|attr| attr.trim().to_lowercase())
+            .filter(|attr| !attr.is_empty())
+            .collect();
+        if list.is_empty() {
+            return Err(GeoError::Load(format!("empty listname in rule: {spec}")));
         }
+        dat::load_site_file(open()?, list, &attrs, polarity, DEFAULT_GEO_LIMIT).map_err(|source| {
+            GeoError::Decode {
+                file: file.to_string(),
+                source: Arc::new(source),
+            }
+        })
     }
-}
 
-fn site_matcher<R: Read + Seek>(
-    spec: &str,
-    file: &str,
-    open: impl FnOnce() -> Result<R, GeoError>,
-) -> Result<SiteMatcher, GeoError> {
-    let (polarity, spec) = match spec.strip_prefix('!') {
-        Some(rest) => (MatchPolarity::Negated, rest),
-        None => (MatchPolarity::Positive, spec),
-    };
-    if spec.is_empty() {
-        return Err(GeoError::Load(
-            "country code could not be empty".to_string(),
-        ));
+    fn heap_bytes(&self) -> usize {
+        SiteMatcher::heap_bytes(self)
     }
-    let mut parts = spec.split('@');
-    let list = parts.next().unwrap_or_default().trim();
-    let attrs: Vec<String> = parts
-        .map(|attr| attr.trim().to_lowercase())
-        .filter(|attr| !attr.is_empty())
-        .collect();
-    if list.is_empty() {
-        return Err(GeoError::Load(format!("empty listname in rule: {spec}")));
-    }
-    dat::load_site_file(open()?, list, &attrs, polarity, DEFAULT_GEO_LIMIT).map_err(|source| {
-        GeoError::DecodeSite {
-            file: file.to_string(),
-            source: Arc::new(source),
-        }
-    })
 }
 
 fn decode_error(path: &Path, base: &str) -> GeoError {

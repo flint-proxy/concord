@@ -49,6 +49,7 @@ const SAMPLES: &[(&str, &str)] = &[
     ("disable-keep-alive", "disable-keep-alive: true"),
     ("global-ua", "global-ua: sample/1.0"),
     ("etag-support", "etag-support: false"),
+    ("geodata-mode", "geodata-mode: true"),
     ("geo-auto-update", "geo-auto-update: true"),
     ("geo-update-interval", "geo-update-interval: 48"),
     ("memory-watchdog", "memory-watchdog: true"),
@@ -295,6 +296,10 @@ const SAMPLES: &[(&str, &str)] = &[
     (
         "geox-url.mmdb",
         "geox-url: {mmdb: \"https://a.test/m.mmdb\"}",
+    ),
+    (
+        "geox-url.geoip",
+        "geox-url: {geoip: \"https://a.test/g.dat\"}",
     ),
     ("geox-url.asn", "geox-url: {asn: \"https://a.test/a.mmdb\"}"),
     (

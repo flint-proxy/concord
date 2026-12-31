@@ -73,8 +73,13 @@ impl Engine {
         Ok((home, source, from))
     }
 
-    pub fn geo_kinds() -> [&'static str; GeoFile::ALL.len()] {
-        GeoFile::ALL.map(GeoFile::kind)
+    /// The databases the config in force would read.
+    pub fn geo_kinds(&self) -> [&'static str; 3] {
+        self.resources.geo().files().map(GeoFile::kind)
+    }
+
+    pub fn geodata_mode(&self) -> bool {
+        self.resources.geo().geodata_mode()
     }
 
     /// Starts an update of `kind`, or joins the one already running, and resolves with how it
@@ -91,8 +96,7 @@ impl Engine {
     /// Updates every database in use, all at once, and resolves with how each ended.
     pub async fn geo_update_used(&self) -> Vec<GeoUpdateOutcome> {
         let geo = self.resources.geo();
-        let started: Vec<_> = GeoFile::ALL
-            .into_iter()
+        let started: Vec<_> = (geo.files().into_iter())
             .filter(|&file| geo.store.in_use(file))
             .map(|file| {
                 let fetcher = self.resources.fetcher().clone();
