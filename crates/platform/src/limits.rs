@@ -235,6 +235,35 @@ mod unix {
     mod tests {
         use super::*;
 
+        /// Other tests open and close descriptors at any moment, so a test that reads the count of the
+        /// whole process runs alone in a child. Returns whether this process is that child.
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        fn runs_alone(test: &str) -> bool {
+            const CHILD: &str = "CONCORD_TEST_FD_CHILD";
+            if std::env::var_os(CHILD).is_some() {
+                return true;
+            }
+            #[cfg(target_os = "macos")]
+            let _spawn = concord_common::sync::lock(&crate::SPAWN_GUARD);
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .env(CHILD, "1")
+                .args([
+                    "--exact",
+                    &format!("limits::unix::tests::{test}"),
+                    "--test-threads=1",
+                ])
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(output.status.success(), "{stdout}\n{stderr}");
+            assert!(
+                stdout.contains("test result: ok. 1 passed; 0 failed;"),
+                "child did not run the assertion body: {stdout}\n{stderr}"
+            );
+            false
+        }
+
         #[test]
         fn the_limit_can_be_read_and_raised() {
             let before = fd_limit().unwrap();
@@ -246,6 +275,9 @@ mod unix {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         #[test]
         fn open_descriptors_are_counted() {
+            if !runs_alone("open_descriptors_are_counted") {
+                return;
+            }
             let before = open_fd_count().unwrap();
             let files: Vec<File> = (0..64).map(|_| File::open("/dev/null").unwrap()).collect();
             let after = open_fd_count().unwrap();
@@ -255,6 +287,9 @@ mod unix {
         #[cfg(target_os = "macos")]
         #[test]
         fn open_descriptors_are_counted_by_probing() {
+            if !runs_alone("open_descriptors_are_counted_by_probing") {
+                return;
+            }
             let limit = raise_fd_limit().unwrap();
             let before = count_open_below(limit);
             let files: Vec<File> = (0..64).map(|_| File::open("/dev/null").unwrap()).collect();
@@ -265,28 +300,7 @@ mod unix {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         #[test]
         fn pressure_follows_the_limit_and_recovers() {
-            // Other tests can close low descriptors after this guard opens its sentinel.
-            // Its process-wide descriptor fixture must therefore run in its own process.
-            const CHILD: &str = "CONCORD_TEST_FD_PRESSURE_CHILD";
-            if std::env::var_os(CHILD).is_none() {
-                #[cfg(target_os = "macos")]
-                let _spawn = concord_common::sync::lock(&crate::SPAWN_GUARD);
-                let output = std::process::Command::new(std::env::current_exe().unwrap())
-                    .env(CHILD, "1")
-                    .args([
-                        "--exact",
-                        "limits::unix::tests::pressure_follows_the_limit_and_recovers",
-                        "--test-threads=1",
-                    ])
-                    .output()
-                    .unwrap();
-                let stdout = String::from_utf8_lossy(&output.stdout);
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                assert!(output.status.success(), "{stdout}\n{stderr}");
-                assert!(
-                    stdout.contains("test result: ok. 1 passed; 0 failed;"),
-                    "child did not run the assertion body: {stdout}\n{stderr}"
-                );
+            if !runs_alone("pressure_follows_the_limit_and_recovers") {
                 return;
             }
             let limit = std::sync::Arc::new(AtomicU64::new(4));
