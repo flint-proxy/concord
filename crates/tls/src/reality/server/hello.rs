@@ -540,7 +540,7 @@ mod tests {
                     vector.shape,
                     ShareShape::DualStandaloneWins | ShareShape::HybridOnly
                 ),
-                client_version: None,
+                client_version: Some([1, 8, 2]),
             };
             let (session_id, auth_key) = super::super::super::handshake::seal_reality(
                 &options,
@@ -579,7 +579,7 @@ mod tests {
             assert_eq!(
                 payload,
                 AuthPayload {
-                    version: CLIENT_VERSION,
+                    version: [1, 8, 2],
                     unix_secs: u32::try_from(vector.unix).unwrap(),
                     short_id,
                 },

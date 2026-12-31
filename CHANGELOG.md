@@ -170,6 +170,9 @@
 
 ### Fixes
 
+- REALITY nodes without `client-version` connect to Xray servers with a `minClientVer`: Concord names Xray 26.12.31 to
+  the server. It named 1.8.2 before, and such a server answered with its cover site. A node whose server has a
+  `maxClientVer` under 26.12.31 now needs `client-version` set to a version the server takes.
 - `0.0.0.0` in `dns.listen` and `bind-address` listens on IPv6 as well as IPv4, as in mihomo. Only IPv4 clients were
   answered before, so a router that sends the DNS queries of its IPv6 clients to that port got no answers.
 - A delay test no longer loses its second request when the first is answered at once. With `unified-delay` it showed the

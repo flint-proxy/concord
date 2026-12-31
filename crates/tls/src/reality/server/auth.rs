@@ -228,14 +228,14 @@ mod tests {
         assert_eq!(kept(&auth), 1, "only the client that got in is kept");
     }
 
-    /// mihomo `v1.19.33` `component/tls/reality.go:74-76`.
+    /// The framing of mihomo `v1.19.33` `component/tls/reality.go:74-76`, with a version of our own.
     #[test]
-    fn the_client_seals_mihomos_version_ahead_of_its_time_and_short_id() {
+    fn the_client_seals_an_xray_version_ahead_of_its_time_and_short_id() {
         let (auth, server) = auth(Duration::ZERO);
         let message = sealed_hello(server, [1; 32], "reality.test", SHORT_ID, NOW);
         let hello = ClientHello::parse(&message).unwrap();
         let (_, payload) = open_session_id(&auth.private, &hello).unwrap();
-        let mut sealed = vec![1, 8, 2, 0];
+        let mut sealed = vec![26, 12, 31, 0];
         sealed.extend_from_slice(&u32::try_from(NOW).unwrap().to_be_bytes());
         sealed.extend_from_slice(&SHORT_ID);
         assert_eq!(payload.encode().as_slice(), sealed.as_slice());

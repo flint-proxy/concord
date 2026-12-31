@@ -27,7 +27,8 @@ It is the counterpart of [flint-proxy/mihomo](https://github.com/flint-proxy/mih
 
 - With REALITY, the `firefox` fingerprint is Firefox 158 and `chrome155` is Chrome 155. Over plain TLS Concord sends
   fingerprints of Chrome only.
-- `reality-opts.client-version`, which newer Xray-core servers check.
+- `reality-opts.client-version`, which Xray-core servers with `minClientVer` or `maxClientVer` check. Without it Concord
+  names 26.12.31, where mihomo names 1.8.2 and such a server refuses it.
 - XHTTP keeps the query of `path` as written, upper-cases `uplink-http-method`, takes Xray's defaults for padding and
   drops expired connections from reuse. The record size of VLESS Encryption is Xray's.
 
