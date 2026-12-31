@@ -405,9 +405,10 @@ mod tests {
     }
 
     /// A codec whose padding the test picks.
-    #[cfg_attr(not(unix), allow(dead_code, reason = "its tests run on Unix"))]
+    #[cfg(unix)]
     struct Padded(SsUdp, usize);
 
+    #[cfg(unix)]
     impl Encoder for Padded {
         fn headroom(&self) -> usize {
             self.0.headroom()
@@ -436,6 +437,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     impl Opener for Padded {
         fn open(&self, pkt: &mut PacketBuf) -> io::Result<Address> {
             self.0.open(pkt)
@@ -443,7 +445,7 @@ mod tests {
     }
 
     /// What shadowsocks-crypto reads from a client packet.
-    #[cfg_attr(not(unix), allow(dead_code, reason = "its tests run on Unix"))]
+    #[cfg(unix)]
     fn opened_by_vendor(kind: CipherKind, ipsk: Option<&[u8]>, wire: &[u8]) -> (Address, Vec<u8>) {
         use shadowsocks::config::{ServerType, ServerUser, ServerUserManager};
         use shadowsocks::relay::udprelay::crypto_io::decrypt_client_payload;

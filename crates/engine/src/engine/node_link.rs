@@ -4,7 +4,6 @@ use std::sync::Arc;
 use ::http::Method;
 use bytes::Bytes;
 use concord_common::{DialCx, Initiator, Outbound};
-use concord_config::proxy::ProxyParse;
 use concord_config::{Capabilities, Map, parse_proxy};
 use concord_download::http::{self, HttpError, Target, TlsSettings};
 use concord_proxy::build_outbound;
@@ -82,9 +81,11 @@ impl Engine {
         let tasks = ctx.tasks.clone();
         let capabilities = Capabilities::of_build(self.env.host.platform);
         let built = ops::blocking(move || {
-            match parse_proxy(&proxy, &capabilities).map_err(|err| err.to_string())? {
-                ProxyParse::Quarantined { reason, .. } => Err(reason),
-                ProxyParse::Ok(def) => build_outbound(&def, &ctx).map_err(|err| err.to_string()),
+            let def = parse_proxy(&proxy, &capabilities).map_err(|err| err.to_string())?;
+            let node = build_outbound(&def, &ctx).map_err(|err| err.to_string())?;
+            match node.unavailable() {
+                Some(why) => Err(why.reason.to_string()),
+                None => Ok(node),
             }
         });
         let node = built.await?.map_err(LinkError::Node)?;

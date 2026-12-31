@@ -636,7 +636,6 @@ mod tests {
                 client_version: None,
             },
             Some(crate::ClientFingerprint::Chrome),
-            Vec::new(),
             crate::TrustStore::from_parts(Vec::new(), b"", Vec::new()),
             &None,
         )

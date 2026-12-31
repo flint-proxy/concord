@@ -182,6 +182,24 @@ pub enum ReplaceError {
     Unsynced(#[source] io::Error),
 }
 
+impl ReplaceError {
+    /// Takes a write that put the new file in place as done, telling `warn` when a power loss may
+    /// undo it.
+    pub fn settled(
+        written: Result<(), ReplaceError>,
+        warn: impl FnOnce(io::Error),
+    ) -> io::Result<()> {
+        match written {
+            Ok(()) => Ok(()),
+            Err(ReplaceError::Unsynced(err)) => {
+                warn(err);
+                Ok(())
+            }
+            Err(ReplaceError::Kept(err)) => Err(err),
+        }
+    }
+}
+
 impl From<ReplaceError> for io::Error {
     fn from(failed: ReplaceError) -> io::Error {
         match failed {
@@ -222,6 +240,12 @@ fn normalize(path: &Path) -> Option<PathBuf> {
         }
     }
     Some(out)
+}
+
+#[cfg(unix)]
+pub fn runs_as_root() -> bool {
+    // SAFETY: geteuid takes no arguments and cannot fail.
+    unsafe { libc::geteuid() == 0 }
 }
 
 pub fn is_setuid_elevated() -> bool {
