@@ -68,9 +68,12 @@
 
 ### Features
 
-- The executable takes mihomo's command line: `-d`, `-f`, `-t`, `-v`, `CLASH_HOME_DIR` and `CLASH_CONFIG_FILE`. A router
-  package or a script that starts `mihomo` can start Concord in its place with the same `config.yaml`, which is then
-  never rewritten. An option of mihomo's that Concord does not have stops it with an error.
+- The executable takes mihomo's command line: `-d`, `-f`, `-t`, `-v`, `CLASH_HOME_DIR` and `CLASH_CONFIG_FILE`. A
+  router package or a script that starts `mihomo` can start Concord in its place with the same `config.yaml`, which is
+  then never rewritten. An option of mihomo's that Concord does not have stops it with an error.
+- `geodata-mode: true` works: `GEOIP` rules and the DNS fallback filter read `GeoIP.dat`, with whatever categories it
+  holds, from `geox-url.geoip`. Both keys were ignored before, and a rule for a category of a custom file matched
+  nothing. A profile that names a category the file lacks is now refused.
 - `concord run` fills an empty `external-ui` directory from `external-ui-url`, or with metacubexd without that key, and
   a dashboard's update button (`POST /upgrade/ui`) works. The key was ignored with a warning before.
 - `smart` groups move a site only when connections through its member wait clearly longer than through another, judge

@@ -36,7 +36,8 @@ A profile's `listeners`, `tunnels`, `ss-config`, `vmess-config` and `tuic-server
 `engine.start` and close on `engine.stop`; `external-controller-tls`, `-unix`, `-pipe` and the like are never opened. The exception is `external-controller`: `concord-controller` serves the Clash API at the
 profile's address when the core runs on its own, and at the address a host gives in `config.patch` when it is
 embedded; with neither, nothing opens.
-`GEOIP` reads only the mmdb; `GeoIP.dat` and `geodata-mode` are ignored with a warning. Do not add the dat path back.
+`GEOIP` reads the mmdb, or `GeoIP.dat` under `geodata-mode: true`: profiles for routers name categories that only a
+custom `GeoIP.dat` holds. A config reads one of the two, never both.
 `docs/compatibility.md` lists what is left out, what is partial and the deliberate differences from mihomo; keep it
 current when scope changes.
 

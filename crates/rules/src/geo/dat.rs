@@ -1,9 +1,11 @@
-//! `GeoSite.dat`: a v2ray protobuf list, read one category at a time.
+//! `GeoSite.dat` and `GeoIP.dat`: v2ray protobuf lists, read one category at a time.
 
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
+use std::net::IpAddr;
 
 use aho_corasick::AhoCorasick;
 use concord_common::budget::{BudgetExceeded, check_slice_len};
+use concord_common::cidr::{IpCidrSet, width};
 use prost::Message as _;
 
 use super::regexes::SiteRegexes;
@@ -38,6 +40,16 @@ pub enum DatError {
     },
 }
 
+impl DatError {
+    /// Whether the file is not what its name says, and another download may be.
+    pub(super) fn is_damage(&self) -> bool {
+        matches!(
+            self,
+            DatError::Invalid | DatError::InvalidVarint | DatError::ShortRead(_)
+        )
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MatchPolarity {
     Positive,
@@ -66,6 +78,14 @@ struct GeoSiteEntry {
     country_code: String,
     #[prost(message, repeated, tag = "2")]
     domain: Vec<Domain>,
+}
+
+#[derive(Clone, PartialEq, prost::Message)]
+struct Cidr {
+    #[prost(bytes = "vec", tag = "1")]
+    ip: Vec<u8>,
+    #[prost(uint32, tag = "2")]
+    prefix: u32,
 }
 
 const KIND_PLAIN: i32 = 0;
@@ -112,75 +132,222 @@ pub(crate) fn validate_site_reader<R: Read + Seek>(
 }
 
 fn read_entry<R: Read + Seek>(reader: R, code: &str, limit: u64) -> Result<GeoSiteEntry, DatError> {
-    let mut reader = BufReader::with_capacity(READ_BUFFER, reader);
-    let start = reader.stream_position().map_err(DatError::Read)?;
-    let end = reader.seek(SeekFrom::End(0)).map_err(DatError::Read)?;
-    let total = end.saturating_sub(start);
-    if total > limit {
-        return Err(DatError::Budget(BudgetExceeded {
-            limit,
-            attempted: total,
-        }));
+    let mut entries = Entries::open(reader, limit)?;
+    let entry = entries.find(code)?;
+    let length = entry.end - entry.start;
+    entries.reader.move_to(entry.start)?;
+    let mut body = Vec::new();
+    (&mut entries.reader)
+        .take(length)
+        .read_to_end(&mut body)
+        .map_err(DatError::ShortRead)?;
+    // A prefix that ends between fields would decode as the whole category.
+    if body.len() as u64 != length {
+        return Err(DatError::ShortRead(io::ErrorKind::UnexpectedEof.into()));
     }
-    reader
-        .seek(SeekFrom::Start(start))
-        .map_err(DatError::Read)?;
-    let wanted_code = code.to_lowercase();
-    // Counted here: `stream_position` is a seek system call for every category passed over.
-    let mut position = start;
-    loop {
+    GeoSiteEntry::decode(body.as_slice()).map_err(|_| DatError::Invalid)
+}
+
+/// The addresses of one category of `GeoIP.dat`. Its `reverse_match` is left unread, as in mihomo.
+pub(super) fn load_ranges<R: Read + Seek>(
+    file: R,
+    code: &str,
+    limit: u64,
+) -> Result<IpCidrSet, DatError> {
+    let mut entries = Entries::open(file, limit)?;
+    let entry = entries.find(code)?;
+    let mut set = IpCidrSet::new();
+    entries.each_cidr(&entry, |record, cidr| {
+        let invalid = |field, reason| DatError::Record {
+            category: code.to_owned(),
+            record,
+            field,
+            reason,
+        };
+        let addr = if let Ok(v4) = <[u8; 4]>::try_from(cidr.ip.as_slice()) {
+            IpAddr::from(v4)
+        } else if let Ok(v6) = <[u8; 16]>::try_from(cidr.ip.as_slice()) {
+            IpAddr::from(v6)
+        } else {
+            return Err(invalid("IP", format!("{} bytes long", cidr.ip.len())));
+        };
+        match u8::try_from(cidr.prefix) {
+            Ok(bits) if bits <= width(addr) => set.add_prefix(addr, bits),
+            _ => return Err(invalid("Prefix", format!("{addr}/{}", cidr.prefix))),
+        }
+        Ok(())
+    })?;
+    set.merge();
+    set.shrink_to_fit();
+    Ok(set)
+}
+
+/// Reads every category through, as mihomo does before it takes a `GeoIP.dat`.
+pub(super) fn check_ranges<R: Read + Seek>(file: R, limit: u64) -> Result<(), DatError> {
+    let mut entries = Entries::open(file, limit)?;
+    while let Some(entry) = entries.next()? {
+        entries.each_cidr(&entry, |_, _| Ok(()))?;
+    }
+    Ok(())
+}
+
+/// Counts where it is: `stream_position` is a seek system call for every category passed over.
+struct Cursor<R> {
+    inner: BufReader<R>,
+    at: u64,
+}
+
+impl<R: Read> Read for Cursor<R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let read = self.inner.read(buf)?;
+        self.at += read as u64;
+        Ok(read)
+    }
+}
+
+impl<R: Read + Seek> Cursor<R> {
+    fn move_to(&mut self, to: u64) -> Result<(), DatError> {
+        let by = i64::try_from(i128::from(to) - i128::from(self.at));
+        self.inner
+            .seek_relative(by.map_err(|_| DatError::Invalid)?)
+            .map_err(DatError::Read)?;
+        self.at = to;
+        Ok(())
+    }
+}
+
+struct Entry {
+    /// In lowercase.
+    code: String,
+    start: u64,
+    end: u64,
+}
+
+/// The categories of a file in the order it holds them.
+struct Entries<R> {
+    reader: Cursor<R>,
+    limit: u64,
+    next: u64,
+    end: u64,
+}
+
+impl<R: Read + Seek> Entries<R> {
+    fn open(reader: R, limit: u64) -> Result<Self, DatError> {
+        let mut inner = BufReader::with_capacity(READ_BUFFER, reader);
+        let start = inner.stream_position().map_err(DatError::Read)?;
+        let end = inner.seek(SeekFrom::End(0)).map_err(DatError::Read)?;
+        let total = end.saturating_sub(start);
+        if total == 0 {
+            return Err(DatError::Invalid);
+        }
+        if total > limit {
+            return Err(DatError::Budget(BudgetExceeded {
+                limit,
+                attempted: total,
+            }));
+        }
+        inner.seek(SeekFrom::Start(start)).map_err(DatError::Read)?;
+        Ok(Entries {
+            reader: Cursor { inner, at: start },
+            limit,
+            next: start,
+            end,
+        })
+    }
+
+    fn next(&mut self) -> Result<Option<Entry>, DatError> {
+        self.reader.move_to(self.next)?;
         let mut tag = [0u8; 1];
-        match reader.read(&mut tag) {
-            Ok(0) => return Err(DatError::CodeNotFound),
+        match self.reader.read(&mut tag) {
+            Ok(0) => return Ok(None),
             Ok(_) => {}
             Err(err) => return Err(DatError::Read(err)),
         }
         if tag[0] != 10 {
             return Err(DatError::Invalid);
         }
-        let (length, length_bytes) = read_varint(&mut reader)?;
-        let entry_pos = position + 1 + length_bytes as u64;
-        if length > end.saturating_sub(entry_pos) {
+        let length = read_varint(&mut self.reader)?;
+        let start = self.reader.at;
+        if length > self.end.saturating_sub(start) {
             return Err(DatError::Invalid);
         }
-        position = entry_pos + length;
-        let mut inner_tag = [0u8; 1];
-        reader
-            .read_exact(&mut inner_tag)
+        self.next = start + length;
+        self.reader
+            .read_exact(&mut tag)
             .map_err(DatError::ShortRead)?;
-        if inner_tag[0] != 10 {
+        if tag[0] != 10 {
             return Err(DatError::Invalid);
         }
-        let (code_len, code_len_bytes) = read_varint(&mut reader)?;
-        let prefix = 1u64
-            .checked_add(code_len_bytes as u64)
-            .and_then(|n| n.checked_add(code_len))
-            .ok_or(DatError::Invalid)?;
-        let rest = length.checked_sub(prefix).ok_or(DatError::Invalid)?;
-        let mut name = vec![0u8; check_slice_len(code_len, limit)?];
-        reader.read_exact(&mut name).map_err(DatError::ShortRead)?;
-        if String::from_utf8_lossy(&name).to_lowercase() == wanted_code {
-            reader
-                .seek(SeekFrom::Start(entry_pos))
-                .map_err(DatError::Read)?;
-            let mut body = Vec::new();
-            (&mut reader)
-                .take(length)
-                .read_to_end(&mut body)
-                .map_err(DatError::ShortRead)?;
-            // A prefix that ends between fields would decode as the whole category.
-            if body.len() as u64 != length {
-                return Err(DatError::ShortRead(io::ErrorKind::UnexpectedEof.into()));
-            }
-            return GeoSiteEntry::decode(body.as_slice()).map_err(|_| DatError::Invalid);
+        let code_len = read_varint(&mut self.reader)?;
+        if self
+            .next
+            .checked_sub(self.reader.at)
+            .is_none_or(|rest| code_len > rest)
+        {
+            return Err(DatError::Invalid);
         }
-        reader
-            .seek_relative(i64::try_from(rest).map_err(|_| DatError::Invalid)?)
-            .map_err(DatError::Read)?;
+        let mut name = vec![0u8; check_slice_len(code_len, self.limit)?];
+        self.reader
+            .read_exact(&mut name)
+            .map_err(DatError::ShortRead)?;
+        Ok(Some(Entry {
+            code: String::from_utf8_lossy(&name).to_lowercase(),
+            start,
+            end: self.next,
+        }))
+    }
+
+    fn find(&mut self, code: &str) -> Result<Entry, DatError> {
+        let wanted = code.to_lowercase();
+        while let Some(entry) = self.next()? {
+            if entry.code == wanted {
+                return Ok(entry);
+            }
+        }
+        Err(DatError::CodeNotFound)
+    }
+
+    /// Hands over the prefixes of a `GeoIP.dat` category one at a time, counted from 1.
+    fn each_cidr(
+        &mut self,
+        entry: &Entry,
+        mut each: impl FnMut(usize, &Cidr) -> Result<(), DatError>,
+    ) -> Result<(), DatError> {
+        self.reader.move_to(entry.start)?;
+        let limit = self.limit;
+        let mut body = (&mut self.reader).take(entry.end - entry.start);
+        let (mut field, mut cidr, mut record) = (Vec::new(), Cidr::default(), 0);
+        while body.limit() > 0 {
+            let key = read_varint(&mut body)?;
+            let length = match (key >> 3, key & 7) {
+                (0, _) | (1 | 2, 0 | 1 | 5) => return Err(DatError::Invalid),
+                (_, 0) => {
+                    read_varint(&mut body)?;
+                    continue;
+                }
+                (_, 1) => 8,
+                (_, 2) => read_varint(&mut body)?,
+                (_, 5) => 4,
+                _ => return Err(DatError::Invalid),
+            };
+            if length > body.limit() {
+                return Err(DatError::Invalid);
+            }
+            field.resize(check_slice_len(length, limit)?, 0);
+            body.read_exact(&mut field).map_err(DatError::ShortRead)?;
+            if key >> 3 == 2 {
+                cidr.clear();
+                cidr.merge(field.as_slice())
+                    .map_err(|_| DatError::Invalid)?;
+                record += 1;
+                each(record, &cidr)?;
+            }
+        }
+        Ok(())
     }
 }
 
-fn read_varint<R: Read>(reader: &mut R) -> Result<(u64, usize), DatError> {
+fn read_varint<R: Read>(reader: &mut R) -> Result<u64, DatError> {
     let mut buf = [0u8; 10];
     for (idx, slot) in buf.iter_mut().enumerate() {
         reader
@@ -188,9 +355,7 @@ fn read_varint<R: Read>(reader: &mut R) -> Result<(u64, usize), DatError> {
             .map_err(DatError::ShortRead)?;
         if *slot < 0x80 {
             let mut read = buf.get(..=idx).unwrap_or_default();
-            let value =
-                prost::encoding::decode_varint(&mut read).map_err(|_| DatError::InvalidVarint)?;
-            return Ok((value, idx + 1));
+            return prost::encoding::decode_varint(&mut read).map_err(|_| DatError::InvalidVarint);
         }
     }
     Err(DatError::InvalidVarint)
@@ -346,11 +511,28 @@ pub(crate) mod testing {
         out
     }
 
+    /// A category of `GeoIP.dat` with the prefixes, as the file has them.
+    pub(crate) fn ranges(code: &str, prefixes: &[(&[u8], u32)]) -> Vec<u8> {
+        let cidrs = prefixes.iter().map(|(ip, prefix)| Cidr {
+            ip: ip.to_vec(),
+            prefix: *prefix,
+        });
+        let mut body = Vec::new();
+        prost::encoding::string::encode(1, &code.to_uppercase(), &mut body);
+        for cidr in cidrs {
+            prost::encoding::message::encode(2, &cidr, &mut body);
+        }
+        let mut out = vec![10];
+        write_varint(&mut out, body.len() as u64);
+        out.extend_from_slice(&body);
+        out
+    }
+
     pub(crate) fn regexes_by_category(mut database: &[u8]) -> Vec<(String, Vec<String>)> {
         let mut categories = Vec::new();
         while let Some((&tag, mut rest)) = database.split_first() {
             assert_eq!(tag, 10);
-            let (length, _) = read_varint(&mut rest).unwrap();
+            let length = read_varint(&mut rest).unwrap();
             let (body, next) = rest.split_at(usize::try_from(length).unwrap());
             database = next;
             let entry = GeoSiteEntry::decode(body).unwrap();

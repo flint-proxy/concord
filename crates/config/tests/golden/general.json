@@ -128,6 +128,7 @@
   },
   "geox-url": {
     "mmdb": "https://example.test/country.mmdb",
+    "geoip": "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/geoip.dat",
     "asn": "https://example.test/asn.mmdb",
     "geosite": "https://example.test/geosite.dat"
   },

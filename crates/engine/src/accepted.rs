@@ -184,6 +184,8 @@ pub struct GeoPatch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mmdb: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub geoip: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asn: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub geosite: Option<String>,
@@ -200,6 +202,7 @@ impl GeoPatch {
         for (key, link) in links {
             let slot = match key.to_ascii_lowercase().as_str() {
                 "mmdb" => &mut patch.mmdb,
+                "geoip" => &mut patch.geoip,
                 "asn" => &mut patch.asn,
                 "geosite" => &mut patch.geosite,
                 _ => return Err(UnknownGeoLink(key)),
@@ -216,9 +219,15 @@ impl GeoPatch {
     }
 
     pub(crate) fn set_over(&self, urls: &mut GeoConfig) {
-        let GeoPatch { mmdb, asn, geosite } = self;
+        let GeoPatch {
+            mmdb,
+            geoip,
+            asn,
+            geosite,
+        } = self;
         for (link, url) in [
             (mmdb, &mut urls.mmdb_url),
+            (geoip, &mut urls.geoip_url),
             (asn, &mut urls.asn_url),
             (geosite, &mut urls.geosite_url),
         ] {
@@ -338,8 +347,14 @@ impl GeneralPatch {
         take(&mut self.authentication, authentication);
         take(&mut self.geo_auto_update, geo_auto_update);
         take(&mut self.geo_update_interval, geo_update_interval);
-        let GeoPatch { mmdb, asn, geosite } = geox_url;
+        let GeoPatch {
+            mmdb,
+            geoip,
+            asn,
+            geosite,
+        } = geox_url;
         take(&mut self.geox_url.mmdb, mmdb);
+        take(&mut self.geox_url.geoip, geoip);
         take(&mut self.geox_url.asn, asn);
         take(&mut self.geox_url.geosite, geosite);
     }

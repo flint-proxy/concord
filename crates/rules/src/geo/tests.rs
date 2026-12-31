@@ -4,6 +4,14 @@ use std::net::IpAddr;
 use super::dat::testing::site;
 use super::test_mmdb::{Value, build};
 use super::*;
+use std::sync::Weak;
+
+impl GeoStore {
+    fn country_codes(&self, ip: IpAddr) -> Vec<String> {
+        let mmdb = self.mmdb.load();
+        mmdb.as_ref().map_or_else(Vec::new, |slot| slot.codes(ip))
+    }
+}
 
 fn addr(text: &str) -> IpAddr {
     text.parse().unwrap()
@@ -18,7 +26,7 @@ fn store() -> (tempfile::TempDir, GeoStore) {
 #[test]
 fn absent_files_are_reported_not_downloaded() {
     let (dir, store) = store();
-    for file in [GeoFile::Mmdb, GeoFile::Asn, GeoFile::GeoSite] {
+    for file in GeoFile::ALL {
         assert!(
             matches!(store.ensure(file), Err(GeoError::Missing { .. })),
             "{file}"
@@ -161,7 +169,7 @@ fn site_slots_load_one_category_and_pick_up_reloads() {
     assert!(not_cn.matches("google.com") && !not_cn.matches("baidu.com"));
     assert!(matches!(
         store.site_slot("missing"),
-        Err(GeoError::DecodeSite { source, .. }) if matches!(&*source, super::DatError::CodeNotFound)
+        Err(GeoError::Decode { source, .. }) if matches!(&*source, super::DatError::CodeNotFound)
     ));
 
     std::fs::write(&path, site("cn", &[(2, "qq.com", &[])])).unwrap();
@@ -178,11 +186,27 @@ fn site_slots_load_one_category_and_pick_up_reloads() {
     assert!(!store.in_use(GeoFile::GeoSite));
 }
 
+#[test]
+fn a_prefix_that_is_no_address_names_its_category_and_place() {
+    use super::dat::testing::ranges;
+
+    let (dir, store) = store();
+    let v4: &[u8] = &[1, 0, 0, 0];
+    for (bad, reason) in [
+        ((&[1, 2, 3][..], 8), "invalid IP: 3 bytes long"),
+        ((v4, 33), "invalid Prefix: 1.0.0.0/33"),
+    ] {
+        let dat = ranges("odd", &[(v4, 8), bad]);
+        std::fs::write(dir.path().join("GeoIP.dat"), dat).unwrap();
+        let err = store.country("odd", true).err().unwrap();
+        assert_eq!(err.invalid_file(), None, "another download is as good");
+        let text = err.to_string();
+        assert!(text.ends_with(&format!("odd record 2: {reason}")), "{text}");
+    }
+}
+
 fn locked(store: &GeoStore) -> bool {
-    matches!(
-        store.sites.try_lock(),
-        Err(std::sync::TryLockError::WouldBlock)
-    )
+    store.sites.memory().is_none()
 }
 
 #[test]
@@ -204,7 +228,7 @@ fn no_category_is_registered_between_reading_the_old_file_and_replacing_it() {
 
     let mut replaced = false;
     store
-        .replace_sites(std::io::Cursor::new(&data), || {
+        .replace_dat(GeoFile::GeoSite, std::io::Cursor::new(&data), || {
             replaced = locked(&store);
             Ok::<(), ()>(())
         })
@@ -250,7 +274,8 @@ fn a_category_first_asked_for_while_the_others_are_built_comes_from_the_new_file
     let new = both("b.cn", "new.ads");
     let mut asked = None;
     store
-        .replace_sites(
+        .replace_dat(
+            GeoFile::GeoSite,
             Meanwhile {
                 candidate: std::io::Cursor::new(new.clone()),
                 searches: 0,
@@ -478,7 +503,7 @@ fn geo_memory_tracks_loaded_sources_and_live_matchers_only() {
     let (count, before) = store.memory_usage().sites.unwrap();
     assert_eq!(count, 1);
     assert!(before > 0);
-    let guard = store.lock();
+    let guard = store.sites.lock();
     assert_eq!(store.memory_usage().sites, None);
     drop(guard);
     std::fs::write(&file, site("cn", &[(0, "much-longer-text", &[])])).unwrap();

@@ -505,7 +505,7 @@ impl Routes {
     ) -> Response<Body> {
         match (method, rest) {
             (&Method::GET, []) => match self.control.config_general(Empty {}).await {
-                Ok(state) => json(&shapes::configs(&state)),
+                Ok(state) => json(&shapes::configs(&state, self.control.geodata_mode())),
                 Err(err) => error(StatusCode::SERVICE_UNAVAILABLE, &err.message),
             },
             (&Method::PATCH, []) => self.patch(request).await,
@@ -580,7 +580,7 @@ impl Routes {
     /// for, not refused.
     async fn update_geo(&self) -> Response<Body> {
         let mut pending = Vec::new();
-        let kinds = Control::geo_kinds();
+        let kinds = self.control.geo_kinds();
         for (index, kind) in kinds.into_iter().enumerate() {
             match self.control.geo_update_outcome(kind) {
                 Ok(outcome) => pending.push((kind, outcome)),

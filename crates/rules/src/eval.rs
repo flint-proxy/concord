@@ -365,9 +365,8 @@ impl<'a> Ev<'a> {
                 let Some(ip) = self.view_ip(*src, *resolves)? else {
                     return Ok(false);
                 };
-                let geo = self.geo;
                 let seen = self.observed.geoip_mut(*src != self.swapped);
-                country.matches(ip, geo, seen) != *negate
+                country.matches(ip, seen) != *negate
             }
             Node::Asn { .. } if !self.geo.has_asn() => {
                 self.unknown = true;

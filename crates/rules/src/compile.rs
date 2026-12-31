@@ -14,7 +14,7 @@ use indexmap::IndexMap;
 
 use crate::Behavior;
 use crate::eval::{Node, PortKind, ProcessMode, inbound_bit};
-use crate::geo::{GeoError, GeoFile, GeoStore};
+use crate::geo::{Country, GeoError, GeoFile, GeoStore};
 use crate::payload::cond_payload;
 use crate::program::{CompileEnv, CompileError, Demands, RouteProgram};
 use crate::ruleset::RuleSetHandle;
@@ -144,6 +144,17 @@ impl<'e> Cx<'e> {
     fn geo(&mut self) -> &'e GeoStore {
         self.looked_outside = true;
         &self.env.geo
+    }
+
+    /// A country, and whether the condition holds outside it. A name in `GeoIP.dat` carries its own
+    /// `!`, as in mihomo, where one read from the mmdb has none.
+    fn country(&mut self, name: &str) -> Result<(Country, bool), GeoError> {
+        let geodata_mode = self.env.geodata_mode;
+        let (negate, name) = match name.strip_prefix('!') {
+            Some(rest) if !geodata_mode => (true, rest),
+            _ => (false, name),
+        };
+        Ok((self.geo().country(name, geodata_mode)?, negate))
     }
 
     fn use_rule_set(&mut self, used: RuleSetUse) {
@@ -433,12 +444,9 @@ fn node_for_cond(
         }
         Cond::GeoIp(country) | Cond::SrcGeoIp(country) => {
             ip_view(cx, src, resolves);
-            let (negate, country) = match country.strip_prefix('!') {
-                Some(rest) => (true, rest),
-                None => (false, &**country),
-            };
+            let (country, negate) = cx.country(country).map_err(|err| loc.geo(err))?;
             Node::GeoIp {
-                country: cx.geo().country(country).map_err(|err| loc.geo(err))?,
+                country,
                 negate,
                 src,
                 resolves,

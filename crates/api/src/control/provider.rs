@@ -143,9 +143,15 @@ impl Control {
             .map_err(core_error)
     }
 
-    /// The kinds of geo database, in the order an update of them all takes.
-    pub fn geo_kinds() -> [&'static str; 3] {
-        concord_engine::Engine::geo_kinds()
+    /// The kinds of geo database the config in force reads, in the order an update of them all
+    /// takes.
+    pub fn geo_kinds(&self) -> [&'static str; 3] {
+        self.engine.geo_kinds()
+    }
+
+    /// Whether GEOIP reads `GeoIP.dat` in the config in force.
+    pub fn geodata_mode(&self) -> bool {
+        self.engine.geodata_mode()
     }
 
     /// Starts an update of `kind`, or joins the one already running, and resolves with how it

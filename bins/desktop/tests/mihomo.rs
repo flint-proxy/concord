@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
+use concord_test_support::geo::geoip_dat;
 use concord_test_support::port_to_bind_later;
 
 const BINARY: &str = env!("CARGO_BIN_EXE_concord");
@@ -357,4 +358,86 @@ fn an_empty_dashboard_directory_is_filled_and_updated_on_request() {
     let answer = get(port, "POST", "/upgrade/ui").unwrap();
     assert!(answer.starts_with("HTTP/1.1 500"), "{answer}");
     assert!(page().unwrap().contains("the second dashboard"));
+}
+
+/// Whether a connection through the core to `port` of this machine is refused.
+fn is_refused(mixed: u16, port: u16) -> bool {
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, mixed)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
+    stream.write_all(&[5, 1, 0]).unwrap();
+    stream.read_exact(&mut [0; 2]).unwrap();
+    let request = [&[5, 1, 0, 1, 127, 0, 0, 1][..], &port.to_be_bytes()].concat();
+    stream.write_all(&request).unwrap();
+    let mut reply = [0; 10];
+    stream.read_exact(&mut reply).unwrap();
+    reply[1] != 0
+}
+
+#[test]
+fn a_custom_geoip_dat_is_fetched_updated_and_left_again_on_a_reload() {
+    let dir = tempfile::tempdir().unwrap();
+    let mihomo = installed_as_mihomo(dir.path());
+    let (mixed, api) = (port_to_bind_later(), port_to_bind_later());
+    let of = |net: &str| geoip_dat(&[("other", &["9.0.0.0/8"]), ("zkeenip", &[net])]);
+    let from = origin(vec![
+        of("127.0.0.0/8"),
+        of("10.0.0.0/8"),
+        b"damaged".to_vec(),
+    ]);
+    let nowhere = "http://127.0.0.1:1/";
+    let write = |mode: &str, rule: &str| {
+        let text = format!(
+            "mixed-port: {mixed}\nexternal-controller: 127.0.0.1:{api}\n{mode}\
+             geox-url: {{geoip: 'http://127.0.0.1:{from}/GeoIP.dat', mmdb: '{nowhere}', \
+             asn: '{nowhere}', geosite: '{nowhere}'}}\n\
+             proxies: [{{name: Closed, type: socks5, server: 127.0.0.1, port: 1}}]\n\
+             rules: ['DST-PORT,{from},DIRECT', '{rule}', 'MATCH,DIRECT']\n"
+        );
+        std::fs::write(dir.path().join("config.yaml"), text).unwrap();
+    };
+    let mode_on = "geodata-mode: true\n";
+    write(mode_on, "GEOIP,zkeenip,Closed");
+    let mut check = command(&mihomo);
+    let checked = check.args(["-t", "-d"]).arg(dir.path()).output().unwrap();
+    assert!(checked.status.success(), "{}", text(&checked));
+    assert!(!text(&checked).contains("WARNING"), "{}", text(&checked));
+
+    let core = start(command(&mihomo).arg("-d").arg(dir.path()));
+    let configs = || get(api, "GET", "/configs").unwrap_or_default();
+    let reads_dat = |wanted: bool| {
+        let wanted = format!("\"geodata-mode\":{wanted}");
+        until(&wanted, || configs().contains(&wanted).then_some(()));
+    };
+    reads_dat(true);
+    let link = format!("\"geo-ip\":\"http://127.0.0.1:{from}/GeoIP.dat\"");
+    assert!(configs().contains(&link), "{}", configs());
+    let target = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let refused = || is_refused(mixed, target.local_addr().unwrap().port());
+    assert!(until("the core listens", || {
+        TcpStream::connect((Ipv4Addr::LOCALHOST, mixed)).ok()?;
+        Some(refused())
+    }));
+
+    // The links to the other databases lead nowhere, which the answer reports.
+    for _ in ["updated", "damaged"] {
+        let answer = get(api, "POST", "/configs/geo").unwrap();
+        assert!(answer.starts_with("HTTP/1.1 500"), "{answer}");
+        assert!(!refused());
+    }
+
+    let reload = |mode: &str, rule: &str| {
+        write(mode, rule);
+        // SAFETY: the pid is of a child this test spawned and has not reaped.
+        #[allow(unsafe_code, reason = "kill has no safe std wrapper")]
+        let sent = unsafe { libc::kill(core.0.id() as libc::pid_t, libc::SIGHUP) };
+        assert_eq!(sent, 0);
+    };
+    reload("", "GEOIP,lan,Closed");
+    reads_dat(false);
+    assert!(refused());
+    reload(mode_on, "GEOIP,zkeenip,Closed");
+    reads_dat(true);
+    assert!(!refused());
 }

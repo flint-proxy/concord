@@ -356,7 +356,7 @@ pub fn log(entry_level: LogLevel, millis: i64, text: &str, structured: bool) -> 
 
 /// `hub/executor.GetGeneral` with mihomo's names; what Concord has no setting
 /// for keeps mihomo's zero value.
-pub fn configs(state: &GeneralState) -> Value {
+pub fn configs(state: &GeneralState, geodata_mode: bool) -> Value {
     let geo = |key: &str| state.geox_url.get(key).cloned().unwrap_or_default();
     let mut general = json!({
         "port": state.port,
@@ -398,10 +398,12 @@ pub fn configs(state: &GeneralState) -> Value {
         "interface-name": state.interface_name,
         "routing-mark": state.routing_mark,
         "geox-url": {
+            "geo-ip": geo("geoip"),
             "mmdb": geo("mmdb"),
             "asn": geo("asn"),
             "geo-site": geo("geosite"),
         },
+        "geodata-mode": geodata_mode,
         "geo-auto-update": state.geo_auto_update,
         "geo-update-interval": state.geo_update_interval,
         "tcp-concurrent": state.tcp_concurrent,

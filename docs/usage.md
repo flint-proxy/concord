@@ -208,6 +208,23 @@ The home directory (`-d`, default `~/.config/concord`) holds:
 the home directory. A file that a rule needs and the directory lacks is downloaded from the profile's `geox-url`,
 which defaults to the `MetaCubeX/meta-rules-dat` releases. Files placed there beforehand are used as they are.
 
+With `geodata-mode: true`, `GEOIP` reads `GeoIP.dat` instead, which can hold categories other than countries, and the
+mmdb is not needed:
+
+```yaml
+geodata-mode: true
+geox-url:
+  geoip: https://example.com/geoip.dat
+rules:
+  - GEOIP,zkeenip,PROXY
+```
+
+The mode covers every condition on a country: in `rules`, `sub-rules` and rule sets, in the sniffer's `geoip:`
+addresses and in `dns.fallback-filter.geoip-code`. Only the categories in use are kept in memory. A category that the
+file does not have fails the profile, as in mihomo, and in a rule set leaves out the line with a warning. The same goes
+for `GEOSITE`. `concord -t` does not open these files, so it does not see a category that is missing. An mmdb does not
+say which codes it holds, so without `geodata-mode` a rule for a code it lacks matches nothing and is not reported.
+
 ## Dashboards
 
 The profile's `external-controller` and `secret` serve the Clash REST API, so dashboards such as metacubexd, zashboard

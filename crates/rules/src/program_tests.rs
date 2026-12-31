@@ -2,7 +2,7 @@ use concord_common::{Network, RouteState};
 use indexmap::IndexMap;
 
 use crate::geo::GeoFile;
-use crate::geo::dat::testing::site;
+use crate::geo::dat::testing::{ranges, site};
 use crate::geo::test_mmdb::{Value, build};
 use crate::testkit::{Flow, Kit, defs, drive};
 use crate::{
@@ -566,7 +566,7 @@ fn geoip_lan_needs_no_database() {
 }
 
 #[test]
-fn geoip_reads_the_mmdb_or_the_dat() {
+fn geoip_reads_the_mmdb() {
     let kit = Kit::new();
     let line = ["GEOIP,CN,CN", "MATCH,W"];
     let missing = compile_err(&kit, &line, &[]);
@@ -687,6 +687,68 @@ fn a_negated_geoip_matches_every_other_country() {
     assert_eq!(accepted(&kit, &program, &Flow::ip("1.2.3.4")), pick(1, "W"));
     assert_eq!(accepted(&kit, &program, &Flow::ip("8.2.3.4")), pick(0, "A"));
     assert_eq!(accepted(&kit, &program, &Flow::ip("9.2.3.4")), pick(0, "A"));
+}
+
+#[test]
+fn geodata_mode_tells_the_source_from_the_destination_and_leaves_what_matched() {
+    let kit = Kit::new();
+    let dat = [
+        ranges("zkeenip", &[(&[1, 0, 0, 0], 8)]),
+        ranges("office", &[(&[192, 168, 0, 0], 16)]),
+    ];
+    std::fs::write(kit.dir.path().join("GeoIP.dat"), dat.concat()).unwrap();
+    let seen = |lines: &[&str]| {
+        let env = kit.env(8).with_geodata_mode(true);
+        let rules = lines.iter().copied().collect();
+        let program = RouteProgram::compile_lines(&rules, &Default::default(), &env).unwrap();
+        let trace = drive(&program, &kit.geo, &Flow::ip("1.2.3.4"), true);
+        let seen = trace.observed;
+        (trace.accepted, seen.src_geoip, seen.dst_geoip)
+    };
+    let codes = |codes: &[&str]| Some(codes.iter().map(ToString::to_string).collect());
+    assert_eq!(
+        seen(&[
+            "GEOIP,office,A",
+            "SRC-GEOIP,zkeenip,B",
+            "GEOIP,!zkeenip,C",
+            "MATCH,W"
+        ]),
+        (pick(3, "W"), None, None)
+    );
+    assert_eq!(
+        seen(&["SRC-GEOIP,office,A", "MATCH,W"]),
+        (pick(0, "A"), codes(&["office"]), None)
+    );
+    assert_eq!(
+        seen(&[
+            "AND,((GEOIP,zkeenip),(GEOIP,!office),(GEOIP,office,src),(DOMAIN,no.test)),A",
+            "GEOIP,ZKeenIP,B",
+            "MATCH,W"
+        ]),
+        (
+            pick(1, "B"),
+            codes(&["office"]),
+            codes(&["zkeenip", "!office"])
+        )
+    );
+}
+
+#[test]
+fn a_classical_set_leaves_out_a_country_the_dat_does_not_have() {
+    let kit = Kit::new();
+    let dat = ranges("zkeenip", &[(&[1, 0, 0, 0], 8)]);
+    std::fs::write(kit.dir.path().join("GeoIP.dat"), dat).unwrap();
+    let entries = ["GEOIP,zkeenip", "GEOIP,refilter"].map(String::from);
+    let env = kit.env(8).with_geodata_mode(true);
+    let parsed = RuleSet::from_entries(Behavior::Classical, &entries, &env);
+    assert_eq!((parsed.set.count(), parsed.geo_faults.len()), (1, 0));
+    let [warning] = parsed.warnings.as_slice() else {
+        panic!("{:?}", parsed.warnings);
+    };
+    assert!(
+        warning.contains("country code refilter not found in GeoIP.dat"),
+        "{warning}"
+    );
 }
 
 #[test]
