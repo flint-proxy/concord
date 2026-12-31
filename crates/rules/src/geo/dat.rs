@@ -40,6 +40,10 @@ pub enum DatError {
     },
 }
 
+/// The longest DNS name, far past any category of the lists in use: a damaged file could otherwise
+/// have a whole router's memory taken for one name.
+const LONGEST_CODE: u64 = 253;
+
 impl DatError {
     /// Whether the file is not what its name says, and another download may be.
     pub(super) fn is_damage(&self) -> bool {
@@ -286,6 +290,9 @@ impl<R: Read + Seek> Entries<R> {
         {
             return Err(DatError::Invalid);
         }
+        if code_len > LONGEST_CODE {
+            return Err(DatError::Invalid);
+        }
         let mut name = vec![0u8; check_slice_len(code_len, self.limit)?];
         self.reader
             .read_exact(&mut name)
@@ -333,15 +340,20 @@ impl<R: Read + Seek> Entries<R> {
             if length > body.limit() {
                 return Err(DatError::Invalid);
             }
+            if key >> 3 != 2 {
+                let skipped = io::copy(&mut (&mut body).take(length), &mut io::sink());
+                if skipped.map_err(DatError::Read)? < length {
+                    return Err(DatError::Invalid);
+                }
+                continue;
+            }
             field.resize(check_slice_len(length, limit)?, 0);
             body.read_exact(&mut field).map_err(DatError::ShortRead)?;
-            if key >> 3 == 2 {
-                cidr.clear();
-                cidr.merge(field.as_slice())
-                    .map_err(|_| DatError::Invalid)?;
-                record += 1;
-                each(record, &cidr)?;
-            }
+            cidr.clear();
+            cidr.merge(field.as_slice())
+                .map_err(|_| DatError::Invalid)?;
+            record += 1;
+            each(record, &cidr)?;
         }
         Ok(())
     }
@@ -701,6 +713,16 @@ mod tests {
         )
         .unwrap();
         assert!(matcher.matches("c.com") && !matcher.matches("a.com") && !matcher.matches("b.com"));
+    }
+
+    #[test]
+    fn a_name_no_category_has_is_damage_and_not_an_allocation() {
+        let longest = "a".repeat(LONGEST_CODE as usize);
+        let file = |code: &str| Cursor::new(super::testing::ranges(code, &[(&[1, 2, 3, 0], 24)]));
+        assert!(load_ranges(file(&longest), &longest, u64::MAX).is_ok());
+        let longer = format!("{longest}a");
+        let refused = load_ranges(file(&longer), &longer, u64::MAX).map(drop);
+        assert!(refused.is_err_and(|err| err.is_damage()));
     }
 
     #[test]
