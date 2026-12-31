@@ -19,7 +19,7 @@ mihomo's command line; `concord run --help` prints Concord's own.
                   [default: <directory>/config.yaml]
   -t              Check the profile and exit
   -v              Print the version and exit
-  -m              Accepted without effect: GEOIP reads the mmdb database only
+  -m              Take geodata-mode as true in a profile that does not set it
 ";
 
 /// Each with the variable that sets it, and whether `-t` reads it too.
@@ -57,8 +57,14 @@ const TOOLS: &[&str] = &["convert-ruleset", "generate", "age", "yq"];
 
 #[derive(Debug, PartialEq)]
 pub enum Command {
-    Run(standalone::Options),
-    Check { home: PathBuf, config: PathBuf },
+    Run {
+        options: standalone::Options,
+        geodata_mode: bool,
+    },
+    Check {
+        home: PathBuf,
+        config: PathBuf,
+    },
     Version,
     Help,
 }
@@ -125,7 +131,7 @@ pub fn parse(args: &[String], env: impl Fn(&str) -> Option<OsString>) -> Result<
     };
     let mut home = set("CLASH_HOME_DIR");
     let mut config = set("CLASH_CONFIG_FILE");
-    let (mut check, mut version) = (false, false);
+    let (mut check, mut version, mut geodata_mode) = (false, false, false);
     let sets = |option: &str, value: &str| {
         !value.is_empty() && (option, value) != ("ext-ctl-routing-mark", "0")
     };
@@ -160,7 +166,7 @@ pub fn parse(args: &[String], env: impl Fn(&str) -> Option<OsString>) -> Result<
             "h" | "help" => return Ok(Command::Help),
             "t" => check = on()?,
             "v" => version = on()?,
-            "m" => drop(on()?),
+            "m" => geodata_mode = on()?,
             "d" | "f" => {
                 let value = attached.clone().or_else(|| args.next().cloned());
                 let value = value.ok_or_else(|| Refusal::NoValue(name.to_owned()))?;
@@ -198,7 +204,7 @@ pub fn parse(args: &[String], env: impl Fn(&str) -> Option<OsString>) -> Result<
     if check {
         return Ok(Command::Check { home, config });
     }
-    Ok(Command::Run(standalone::Options {
+    let options = standalone::Options {
         keep_profile: true,
         config: Some(config),
         home,
@@ -206,7 +212,11 @@ pub fn parse(args: &[String], env: impl Fn(&str) -> Option<OsString>) -> Result<
         memory_limit: None,
         memory_safety_margin: None,
         memory_report_only: None,
-    }))
+    };
+    Ok(Command::Run {
+        options,
+        geodata_mode,
+    })
 }
 
 /// `config/initial.go`: a first start has a home and a profile to run.
@@ -298,7 +308,7 @@ mod tests {
     }
 
     fn run(home: &str, config: &str) -> Command {
-        Command::Run(standalone::Options {
+        let options = standalone::Options {
             config: Some(PathBuf::from(config)),
             keep_profile: true,
             home: PathBuf::from(home),
@@ -306,7 +316,11 @@ mod tests {
             memory_limit: None,
             memory_safety_margin: None,
             memory_report_only: None,
-        })
+        };
+        Command::Run {
+            options,
+            geodata_mode: false,
+        }
     }
 
     #[test]

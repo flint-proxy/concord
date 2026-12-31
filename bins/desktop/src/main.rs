@@ -76,7 +76,7 @@ fn main() -> ExitCode {
     if first == "run" {
         return match standalone::parse(args) {
             Ok(standalone::Command::Run(options)) => block_on(|| async {
-                let control = control(false, true);
+                let control = control(false, true, false);
                 standalone::run(control, options).await
             }),
             Ok(standalone::Command::Help) => {
@@ -124,12 +124,15 @@ fn as_mihomo(args: &[String]) -> ExitCode {
             Ok(()) => block_on(|| mihomo::check(home, config)),
             Err(err) => unprepared(&config, &err),
         },
-        mihomo::Command::Run(options) => {
+        mihomo::Command::Run {
+            options,
+            geodata_mode,
+        } => {
             let config = options.config.clone().unwrap_or_default();
             match mihomo::prepare(&options.home, &config) {
-                Ok(()) => {
-                    block_on(|| async { standalone::run(control(false, true), options).await })
-                }
+                Ok(()) => block_on(|| async {
+                    standalone::run(control(false, true, geodata_mode), options).await
+                }),
                 Err(err) => unprepared(&config, &err),
             }
         }
@@ -165,14 +168,17 @@ fn block_on<F: Future<Output = ExitCode>>(work: impl FnOnce() -> F) -> ExitCode 
 
 /// `errors_to_stderr` echoes error logs to stderr whether or not a `log.watch` is open.
 /// `profile_controller` is set when no host drives the core.
-fn control(errors_to_stderr: bool, profile_controller: bool) -> Arc<Control> {
+fn control(errors_to_stderr: bool, profile_controller: bool, geodata_mode: bool) -> Arc<Control> {
     let bus = EventBus::new();
     let bridge = LogBridge::new(bus.gate().clone(), bus.clone(), errors_to_stderr);
     let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry().with(bridge));
 
     let engine = Engine::new(EngineConfig {
         sink: bus.clone(),
-        host: concord_engine::HostProfile::native(),
+        host: concord_engine::HostProfile {
+            geodata_mode,
+            ..concord_engine::HostProfile::native()
+        },
         platform: Arc::new(concord_platform::NativePlatform::new()),
     });
     Control::new(
@@ -197,7 +203,7 @@ async fn shut_down(control: &Control) {
 }
 
 async fn embedded(address: String, token: Token) -> ExitCode {
-    let control = control(std::env::var_os("CONCORD_DEBUG").is_some(), false);
+    let control = control(std::env::var_os("CONCORD_DEBUG").is_some(), false, false);
     let mut socket = match concord_ipc::dial(&address).await {
         Ok(socket) => socket,
         Err(err) => {
@@ -299,7 +305,7 @@ mod tests {
         use concord_api::ControlService;
         use concord_proto::types::{ConfigValidateParams, ProfileRef};
 
-        let embedded = super::control(false, false);
+        let embedded = super::control(false, false, false);
         assert_eq!(embedded.info().platform.privileged, super::is_privileged());
         #[cfg(windows)]
         assert_eq!(
@@ -314,7 +320,7 @@ mod tests {
             path: file.to_string_lossy().into_owned(),
         };
 
-        let standalone = super::control(false, true);
+        let standalone = super::control(false, true, false);
         assert_eq!(
             standalone.info().platform.privileged,
             super::is_privileged()

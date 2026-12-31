@@ -67,6 +67,7 @@ pub(crate) async fn read_profile(
 ) -> Result<Result<Read, ApplyError>, Failure> {
     let platform = env.host.platform;
     let ceilings = env.host.resources.mitm;
+    let geodata_mode = env.host.geodata_mode;
     let home = home.clone();
     on_parse_stack(move || {
         let path = home.join("config.yaml");
@@ -96,12 +97,14 @@ pub(crate) async fn read_profile(
         };
         let modules =
             saved_modules.unwrap_or_else(|| module_texts(&home, &raw.mitm, context.module_limit()));
+        let geodata_mode = geodata_mode && !raw.general().contains_key("geodata-mode");
         let save = text.map(|text| (text, modules.clone()));
         let mut profile = match load_profile(raw, &context, modules) {
             Ok(profile) => profile,
             Err(err) if replaces => return Err(Failure::Config(err)),
             Err(err) => return Ok(Err(ApplyError::from(err))),
         };
+        profile.general.geodata_mode |= geodata_mode;
         let limits = match limits_within(&mut profile, context.mitm) {
             Ok(limits) => limits,
             Err(err) => return Err(Failure::InvalidArguments(err.to_string())),

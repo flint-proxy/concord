@@ -440,4 +440,9 @@ fn a_custom_geoip_dat_is_fetched_updated_and_left_again_on_a_reload() {
     reload(mode_on, "GEOIP,zkeenip,Closed");
     reads_dat(true);
     assert!(!refused());
+    drop(core);
+
+    write("", "GEOIP,other,Closed");
+    let _core = start(command(&mihomo).arg("-m").arg("-d").arg(dir.path()));
+    reads_dat(true);
 }

@@ -14,6 +14,8 @@ pub struct HostProfile {
     pub platform: Platform,
     /// Off where the core's own sockets are kept out of the TUN by the host.
     pub loopback_guard: bool,
+    /// The `geodata-mode` of a profile that sets none: mihomo's `-m`.
+    pub geodata_mode: bool,
     pub resources: ResourceProfile,
 }
 
@@ -135,6 +137,7 @@ impl HostProfile {
         HostProfile {
             platform: Platform::TARGET,
             loopback_guard: true,
+            geodata_mode: false,
             resources: ResourceProfile::default(),
         }
     }
@@ -144,6 +147,7 @@ impl HostProfile {
         HostProfile {
             platform: Platform::Android,
             loopback_guard: false,
+            geodata_mode: false,
             resources: ResourceProfile::default(),
         }
     }
@@ -164,6 +168,7 @@ impl HostProfile {
         HostProfile {
             platform: Platform::Ios,
             loopback_guard: false,
+            geodata_mode: false,
             resources: ResourceProfile {
                 tcp_flows: Some(IOS_TCP_FLOWS),
                 udp_flows: Some(IOS_UDP_FLOWS),

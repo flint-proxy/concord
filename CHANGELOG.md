@@ -68,7 +68,7 @@
 
 ### Features
 
-- The executable takes mihomo's command line: `-d`, `-f`, `-t`, `-v`, `CLASH_HOME_DIR` and `CLASH_CONFIG_FILE`. A
+- The executable takes mihomo's command line: `-d`, `-f`, `-m`, `-t`, `-v`, `CLASH_HOME_DIR` and `CLASH_CONFIG_FILE`. A
   router package or a script that starts `mihomo` can start Concord in its place with the same `config.yaml`, which is
   then never rewritten. An option of mihomo's that Concord does not have stops it with an error.
 - `geodata-mode: true` works: `GEOIP` rules and the DNS fallback filter read `GeoIP.dat`, with whatever categories it

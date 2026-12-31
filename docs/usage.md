@@ -51,11 +51,11 @@ mihomo -v                      # Mihomo-compatible Concord v0.1.1 linux aarch64
 
 `-d` and `-f`, or `CLASH_HOME_DIR` and `CLASH_CONFIG_FILE`, name the home directory and the profile, which default to
 `~/.config/mihomo` and `config.yaml` in it. A home without a profile gets one with `mixed-port: 7890`, as in mihomo. The
-profile is run where it is and never rewritten, not by a reload through the controller either, unlike with
-`concord run -c`. `-m` has no effect. With no argument at all, Concord runs this way when it is named `mihomo` or one of
-those variables is set. Options and variables that Concord cannot honour (`-secret`, `-ext-ctl` and its variants,
-`-ext-ui`, `-config`, `-age-secret-key`, `-post-up`, `-post-down`) stop it with an error that names them, as do the
-subcommands `generate`, `convert-ruleset`, `age` and `yq`.
+profile is run where it is and never rewritten, not by a reload through the controller either, unlike with `concord run
+-c`. `-m` turns `geodata-mode` on in a profile that does not set it. With no argument at all, Concord runs this way when
+it is named `mihomo` or one of those variables is set. Options and variables that Concord cannot honour (`-secret`,
+`-ext-ctl` and its variants, `-ext-ui`, `-config`, `-age-secret-key`, `-post-up`, `-post-down`) stop it with an error
+that names them, as do the subcommands `generate`, `convert-ruleset`, `age` and `yq`.
 
 ### Running As A Server
 
