@@ -1,16 +1,16 @@
-# oviron/concord
+# flint-proxy/concord
 
 Fork of [concord-net/concord](https://github.com/concord-net/concord), a proxy core written in Rust that reads
 mihomo's configuration. Upstream takes no pull requests, so what our clients and routers need on top of it lives here:
 one branch, `main`, which merges upstream as it moves and is never rewritten, and one line of releases.
 
-It is the counterpart of [oviron/mihomo](https://github.com/oviron/mihomo): either core runs the same `config.yaml`.
+It is the counterpart of [flint-proxy/mihomo](https://github.com/flint-proxy/mihomo): either core runs the same `config.yaml`.
 
 | Uses it | How |
 |---|---|
-| [XKeen](https://github.com/oviron/XKeen) on Keenetic, [Nikki](https://github.com/oviron/OpenWrt-nikki) on OpenWrt | The Linux executable in place of `mihomo` |
-| [Flint](https://github.com/oviron/flint) for macOS, Windows and Linux | The core as a process of its own |
-| [Flint for Android](https://github.com/oviron/flint-android) | [libconcord-android](https://github.com/oviron/libconcord-android), an `.aar` built from a release of this repository |
+| [XKeen](https://github.com/flint-proxy/XKeen) on Keenetic, [Nikki](https://github.com/flint-proxy/OpenWrt-nikki) on OpenWrt | The Linux executable in place of `mihomo` |
+| [Flint](https://github.com/flint-proxy/flint) for macOS, Windows and Linux | The core as a process of its own |
+| [Flint for Android](https://github.com/flint-proxy/flint-android) | [libconcord-android](https://github.com/flint-proxy/libconcord-android), an `.aar` built from a release of this repository |
 
 ## What the fork changes
 
@@ -34,7 +34,7 @@ It is the counterpart of [oviron/mihomo](https://github.com/oviron/mihomo): eith
 **Groups and connections**
 
 - A node that fails slowly is left sooner: two failed dials in a row start a health check, and UDP failures count in
-  every group. oviron/mihomo does the same.
+  every group. flint-proxy/mihomo does the same.
 - Closing all connections no longer answers a client whose dial finishes at that moment.
 
 **For an app that embeds the core**
@@ -53,8 +53,11 @@ A tag runs `.github/workflows/flint-release.yaml`, which publishes the executabl
 mihomo names its own, with `SHA256SUMS` and a build attestation:
 
 ```sh
-gh attestation verify concord-linux-arm64-4k-v0.1.1-flint.4.gz -R oviron/concord
+gh attestation verify concord-linux-arm64-4k-v0.1.1-flint.6.gz -R flint-proxy/concord
 ```
+
+Releases up to `v0.1.1-flint.5` were built before the repository moved here from `oviron`: for them, give
+`--owner oviron` in place of `-R flint-proxy/concord`.
 
 Releases up to `v0.1.1-flint.3` hold the Android library, which now has a repository of its own. They stay where they
 are, since released apps download from them. Upstream's own `release.yaml` does not run in a fork.

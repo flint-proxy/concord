@@ -1,8 +1,21 @@
+<div align="center">
+
+<a href="https://github.com/flint-proxy"><img src="https://raw.githubusercontent.com/flint-proxy/.github/main/brand/banner-concord.jpg" alt="Concord: proxy core in Rust that runs mihomo's config.yaml" width="100%"></a>
+
+<p>
+  <a href="https://github.com/flint-proxy/concord/releases/latest"><img src="https://img.shields.io/github/v/release/flint-proxy/concord?style=flat-square&color=FF6B00&logo=github" alt="Latest release"></a>
+  <a href="https://github.com/flint-proxy/concord/actions/workflows/ci.yaml"><img src="https://img.shields.io/github/actions/workflow/status/flint-proxy/concord/ci.yaml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=CI" alt="CI status"></a>
+  <a href="https://github.com/concord-net/concord"><img src="https://img.shields.io/badge/fork%20of-concord--net%2Fconcord-162B3D?style=flat-square" alt="Fork of concord-net/concord"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/flint-proxy/concord?style=flat-square&color=2B6CB0" alt="License"></a>
+</p>
+
+</div>
+
 # Concord
 
-> This is [oviron/concord](https://github.com/oviron/concord), a fork that runs in place of `mihomo` on routers and in
-> the [Flint](https://github.com/oviron/flint) apps. What it adds and where its builds are: [FORK.md](FORK.md). Report
-> problems with these builds [here](https://github.com/oviron/concord/issues), not upstream.
+> This is [flint-proxy/concord](https://github.com/flint-proxy/concord), a fork that runs in place of `mihomo` on routers and in
+> the [Flint](https://github.com/flint-proxy/flint) apps. What it adds and where its builds are: [FORK.md](FORK.md). Report
+> problems with these builds [here](https://github.com/flint-proxy/concord/issues), not upstream.
 
 Concord is a proxy core written in Rust. It reads Clash profiles, routes connections by rules through proxy groups to
 an outbound protocol, and runs either on its own or inside an application over a control API. Across its published
@@ -65,7 +78,7 @@ phone's link-bound rates are left out. Figures, method and
 ## Download And Verify
 
 Builds of this fork, with mihomo's command line and builds for routers, are in
-[its releases](https://github.com/oviron/concord/releases); the rest of this section is about upstream's.
+[its releases](https://github.com/flint-proxy/concord/releases); the rest of this section is about upstream's.
 
 From [Releases](https://github.com/concord-net/concord/releases), download `SHA256SUMS` and the build for your system
 and CPU (x86_64 or aarch64). Each build comes as the executable on its own, and as an archive that adds the license

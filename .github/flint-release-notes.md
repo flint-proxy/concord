@@ -1,8 +1,8 @@
 The Concord core of this fork as one executable. It takes mihomo's command line (`-d`, `-f`, `-t`, `-v` and
 `CLASH_HOME_DIR`), so a script that starts `mihomo` can start it instead, with the same `config.yaml`.
 
-What the fork changes: [CHANGELOG.md](https://github.com/oviron/concord/blob/v@VERSION@/CHANGELOG.md).
-Where Concord differs from mihomo: [docs/compatibility.md](https://github.com/oviron/concord/blob/v@VERSION@/docs/compatibility.md).
+What the fork changes: [CHANGELOG.md](https://github.com/flint-proxy/concord/blob/v@VERSION@/CHANGELOG.md).
+Where Concord differs from mihomo: [docs/compatibility.md](https://github.com/flint-proxy/concord/blob/v@VERSION@/docs/compatibility.md).
 
 | File | For |
 |---|---|
@@ -15,4 +15,4 @@ Where Concord differs from mihomo: [docs/compatibility.md](https://github.com/ov
 | `concord-windows-amd64`, `concord-windows-arm64` | Windows, unsigned |
 
 The Linux builds are static. Check a download against `SHA256SUMS`, or with
-`gh attestation verify <file> -R oviron/concord`.
+`gh attestation verify <file> -R flint-proxy/concord`.
