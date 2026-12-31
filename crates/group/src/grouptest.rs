@@ -7,7 +7,7 @@ use futures_util::future::join_all;
 use tokio_util::sync::CancellationToken;
 
 use crate::TestUrl;
-use crate::group::{Group, Members, Pick, Policy, Touch};
+use crate::group::{Group, Members, Policy, Touch};
 use crate::health::Outcome;
 use crate::node::Node;
 use crate::outbounds::{Outbounds, dummy_flow};
@@ -138,11 +138,10 @@ impl GroupTests {
         let (mut group, mut seen) = (group.clone(), HashSet::new());
         while !group.is_load_balance() && seen.insert(group.name().clone()) {
             match group.pick(&flow, None, Touch::No) {
-                Pick::Node(Node::Group(next)) => group = next,
-                Pick::Node(Node::Leaf(leaf)) => {
+                Node::Group(next) => group = next,
+                Node::Leaf(leaf) => {
                     return Some((leaf.name().clone(), self.url_of(&group)));
                 }
-                Pick::Rejected { .. } => return None,
             }
         }
         None

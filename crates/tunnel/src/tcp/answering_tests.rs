@@ -22,16 +22,16 @@ use crate::udp::tests::lifecycle::test_runtime;
 const WITHIN: Duration = Duration::from_secs(5);
 
 /// A DIRECT node whose dial waits for `open`, then fails with `fail` or hands out a pipe.
-struct Held {
+pub(super) struct Held {
     info: OutboundInfo,
-    entered: Notify,
-    open: Notify,
+    pub(super) entered: Notify,
+    pub(super) open: Notify,
     fail: Option<io::ErrorKind>,
-    far: Mutex<Option<DuplexStream>>,
+    pub(super) far: Mutex<Option<DuplexStream>>,
 }
 
 impl Held {
-    fn arc(fail: Option<io::ErrorKind>) -> Arc<Self> {
+    pub(super) fn arc(fail: Option<io::ErrorKind>) -> Arc<Self> {
         Arc::new(Held {
             info: OutboundInfo {
                 name: Arc::from("DIRECT"),
@@ -210,6 +210,24 @@ async fn an_answering_flow_is_not_read_while_it_dials_and_is_flushed_once_connec
     assert_eq!(lock(&flow.seen).first(), Some(&"flush"));
     assert!(lock(&flow.refused.kind).is_none());
     drop(flow.tunnel);
+}
+
+#[tokio::test]
+async fn close_all_prevents_a_ready_dial_from_answering_the_client() {
+    let mut flow = answering(None);
+    timeout(WITHIN, flow.held.entered.notified()).await.unwrap();
+
+    // On this single-thread runtime both are ready before the dial is polled again.
+    flow.tunnel.table().close_all();
+    flow.held.open.notify_one();
+
+    let mut byte = [0];
+    let n = timeout(WITHIN, flow.client.read(&mut byte))
+        .await
+        .expect("the cancelled client stayed open")
+        .unwrap();
+    assert_eq!(n, 0);
+    assert!(lock(&flow.seen).is_empty(), "{:?}", lock(&flow.seen));
 }
 
 #[tokio::test]

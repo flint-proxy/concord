@@ -8,6 +8,7 @@ use crate::sync::AtomicU64;
 use tokio_util::sync::CancellationToken;
 
 use crate::addr::{Host, Network};
+use crate::decryption::Decryption;
 use crate::error::CoreError;
 use crate::meta::{DnsMode, InboundInfo};
 use crate::timing::ConnTiming;
@@ -66,9 +67,8 @@ pub struct ConnRecord {
     pub counted_upload: AtomicU64,
     pub counted_download: AtomicU64,
     pub cancel: CancellationToken,
-    /// Decided after the dial: a held connection is marked as it is listed.
-    pub mitm: AtomicBool,
-    pub mitm_refused: AtomicBool,
+    /// Set before the connection is listed, and only on one MITM covers.
+    pub decryption: OnceLock<Decryption>,
     /// Set on a connection listed only to report that its dial failed.
     pub failure: OnceLock<ConnFailure>,
     end: OnceLock<ConnEnd>,
@@ -96,6 +96,8 @@ pub struct ConnEnd {
     pub reason: EndReason,
     pub at: SystemTime,
     pub message: String,
+    /// Decrypted, and its client left without a request.
+    pub no_request: bool,
 }
 
 impl ConnEnd {
@@ -104,6 +106,7 @@ impl ConnEnd {
             reason,
             at: SystemTime::now(),
             message: String::new(),
+            no_request: false,
         }
     }
 
@@ -208,12 +211,15 @@ impl ConnRecord {
             counted_upload: AtomicU64::new(0),
             counted_download: AtomicU64::new(0),
             cancel: CancellationToken::new(),
-            mitm: AtomicBool::new(false),
-            mitm_refused: AtomicBool::new(false),
+            decryption: OnceLock::new(),
             failure: OnceLock::new(),
             end: OnceLock::new(),
             closed: AtomicBool::new(false),
         }
+    }
+
+    pub fn is_decrypted(&self) -> bool {
+        self.decryption.get() == Some(&Decryption::Decrypted)
     }
 
     pub fn close(&self) {

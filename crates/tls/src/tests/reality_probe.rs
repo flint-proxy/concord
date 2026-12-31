@@ -616,7 +616,6 @@ fn client(public: [u8; 32], short_id: [u8; 8]) -> RealityClient {
             client_version: None,
         },
         Some(ClientFingerprint::Chrome),
-        Vec::new(),
         TrustStore::from_parts(Vec::new(), b"", Vec::new()),
         &TlsOptions::default().tasks,
     )

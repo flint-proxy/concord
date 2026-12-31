@@ -2,19 +2,21 @@
 
 use std::str::FromStr;
 
-use concord_config::proxy::{ProxyParse, deprecated_fingerprint};
+use concord_config::proxy::{ProxyKind, deprecated_fingerprint};
 use concord_config::{Capabilities, Map, parse_proxy};
 use concord_tls::ClientFingerprint;
 use serde_json::Value;
 
-/// Why the server may not run. The engine sets aside a node it cannot build and passes over a key
-/// it does not know; Flint promises never to connect without a setting it was given.
+/// Why the server may not run. The engine keeps a node it cannot run as unavailable and passes over
+/// a key it does not know; Flint promises never to connect without a setting it was given.
 pub fn refusal(proxy: &Map) -> Option<String> {
     let def = match parse_proxy(proxy, &Capabilities::full()) {
-        Ok(ProxyParse::Ok(def)) => def,
-        Ok(ProxyParse::Quarantined { reason, .. }) => return Some(reason),
+        Ok(def) => def,
         Err(err) => return Some(err.to_string()),
     };
+    if let ProxyKind::Unavailable(why) = &def.kind {
+        return Some(why.reason.to_string());
+    }
     if let Some(ignored) = def.ignored.first() {
         return Some(ignored.to_string());
     }

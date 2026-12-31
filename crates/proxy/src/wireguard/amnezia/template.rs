@@ -1,8 +1,10 @@
 use std::sync::atomic::Ordering;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime};
 
 use concord_common::sync::AtomicU64;
 use rand::RngExt;
+
+use crate::util::unix_secs;
 
 const MAX_PACKET: usize = 65_535;
 const MAX_RANDOM: usize = 1000;
@@ -53,10 +55,7 @@ impl Template {
                     out.extend_from_slice(&counter.load(Ordering::Relaxed).to_be_bytes())
                 }
                 Piece::Time(width) => {
-                    let secs = SystemTime::now()
-                        .duration_since(UNIX_EPOCH)
-                        .map_or(0, |elapsed| elapsed.as_secs());
-                    let bytes = secs.to_be_bytes();
+                    let bytes = unix_secs(SystemTime::now()).to_be_bytes();
                     let start = bytes.len().saturating_sub(*width);
                     out.extend_from_slice(bytes.get(start..).unwrap_or_default());
                 }
