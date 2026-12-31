@@ -56,10 +56,9 @@ pub use clock::{local_utc_offset, set_system_time};
 pub use connected_udp::{is_icmp_report, is_source_gone, is_unconnected_icmp_report};
 pub use cpus::{assignable_cpus, available_cpus};
 pub use exhaustion::is_local_exhaustion;
-#[cfg(unix)]
-pub use home::runs_as_root;
 pub use home::{
-    CallerScope, HomeDir, HomeEntry, HomeReadDir, ReplaceError, StringMapFile, is_setuid_elevated,
+    CallerScope, HomeDir, HomeEntry, HomeReadDir, ReplaceError, StringMapFile, is_privileged,
+    is_setuid_elevated,
 };
 pub use hostname::hostname;
 pub use icmp::{IcmpSocket, icmp_echo_socket};
