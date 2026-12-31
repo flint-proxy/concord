@@ -1177,7 +1177,8 @@ async fn closed_still_delivers(batched: bool) {
     let mut server = link.accepted.pop().unwrap();
     let (near, mut far) = small_buffer_pair(4096).await;
     let mut attached = server.attach_owned(&mut Some(near.into())).unwrap();
-    let up = pattern(250_000, 7);
+    // More than the socket takes, yet within the receive window and the client's read-ahead.
+    let up = pattern(120_000, 7);
     let (sent_tx, mut sent) = tokio::sync::oneshot::channel();
     {
         let up = up.clone();
