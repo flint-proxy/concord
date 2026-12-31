@@ -12,8 +12,9 @@ use concord_proto::types::{
     ConnectionSnapshot, DelayRunEvent, GroupInfo, MeshStatus, NodeInfo, ProxyDelta, ProxyGroups,
     Traffic,
 };
-use futures_util::stream;
+use futures_util::stream::{self, BoxStream};
 use futures_util::{FutureExt, StreamExt};
+use tokio::sync::mpsc;
 use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep};
 use tokio_util::task::AbortOnDropHandle;
 
@@ -241,6 +242,37 @@ pub fn proxies(engine: Arc<Engine>, bus: &EventBus) -> Subscription<ProxyGroups,
     Subscription::new(Some(snapshot), events.boxed())
 }
 
+/// Tests the proxies `width` at a time and sends each one's name and delay. The stream ends after
+/// the last, or when the engine stops; dropping it stops the tests that are still running.
+pub fn delay_run(
+    engine: Arc<Engine>,
+    proxies: Vec<(String, DelayTarget)>,
+    url: String,
+    expected: StatusRanges,
+    timeout: u64,
+    width: usize,
+) -> BoxStream<'static, (String, i32)> {
+    let (sink, delays) = mpsc::unbounded_channel();
+    let driver = engine.tasks().spawn(async move {
+        let test = engine.prepare_delay(&url, expected, timeout);
+        let mut results = stream::iter(proxies)
+            .map(|(name, target)| {
+                let test = &test;
+                async move { test.run(&target, &name).await }
+            })
+            .buffer_unordered(width);
+        while let Some(result) = results.next().await {
+            let _ = sink.send((result.name, result.value));
+        }
+    });
+    let run = (delays, AbortOnDropHandle::new(driver));
+    stream::unfold(run, |(mut delays, driver)| async move {
+        let delay = delays.recv().await?;
+        Some((delay, (delays, driver)))
+    })
+    .boxed()
+}
+
 /// Ends the stream also when the engine stops the run before its `done`.
 struct CloseOnDrop(Arc<PolicyQueue<DelayRunEvent>>);
 
@@ -252,7 +284,7 @@ impl Drop for CloseOnDrop {
 
 /// Tests every proxy at once, or `concurrency` at a time, and ends with `done`. Dropping the stream
 /// stops the tests that are still running.
-pub fn delay_run(
+pub fn delay_run_events(
     engine: Arc<Engine>,
     proxies: Vec<(String, DelayTarget)>,
     url: String,
@@ -283,7 +315,7 @@ pub fn delay_run(
     QueueStream::new(queue, AbortOnDropHandle::new(driver)).boxed()
 }
 
-/// As `delay_run`, of every member of `groups`.
+/// As `delay_run_events`, of every member of `groups`.
 pub fn delay_run_groups(
     engine: &Arc<Engine>,
     groups: &[String],
@@ -322,9 +354,10 @@ mod tests {
             name.clone(),
             ProxyView::Node(NodeView {
                 name,
-                kind,
+                kind: kind.into(),
                 provider: provider.map(Arc::from),
                 dialer_proxy: None,
+                unavailable: None,
             }),
         )
     }

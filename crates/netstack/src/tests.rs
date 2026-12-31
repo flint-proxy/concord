@@ -1177,7 +1177,8 @@ async fn closed_still_delivers(batched: bool) {
     let mut server = link.accepted.pop().unwrap();
     let (near, mut far) = small_buffer_pair(4096).await;
     let mut attached = server.attach_owned(&mut Some(near.into())).unwrap();
-    let up = pattern(250_000, 7);
+    // More than the socket takes, yet within the receive window and the client's read-ahead.
+    let up = pattern(120_000, 7);
     let (sent_tx, mut sent) = tokio::sync::oneshot::channel();
     {
         let up = up.clone();
@@ -1264,11 +1265,13 @@ async fn acks_end_the_pass_until_the_ramp_and_then_wait_for_a_reply() {
     while link.step() {}
 
     let bulk = pattern(256 << 10, 3);
-    client.write_all(&bulk).await.unwrap();
     let mut received = vec![0u8; bulk.len()];
-    let mut filled = 0;
+    let (mut filled, mut written) = (0, 0);
     while filled < received.len() {
         tokio::select! {
+            wrote = client.write(&bulk[written..]), if written < bulk.len() => {
+                written += wrote.unwrap();
+            }
             read = server.read(&mut received[filled..]) => filled += read.unwrap(),
             () = async {
                 link.step();

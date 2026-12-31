@@ -6,10 +6,11 @@ use concord_engine::{
 };
 use concord_proto::ApiError;
 use concord_proto::types::*;
+use futures_util::stream::BoxStream;
 
 use super::{Control, core_error, data_error};
 use crate::convert;
-use crate::stream::{EventStream, Subscription};
+use crate::stream::Subscription;
 use crate::watch as streams;
 
 fn member((node, state): (NodeView, NodeStateView)) -> (NodeInfo, ProxyState) {
@@ -165,26 +166,33 @@ impl Control {
         let proxies = params.proxies.into_iter();
         let targets = proxies.map(|name| (name, DelayTarget::Named)).collect();
         let timeout = params.timeout.unwrap_or_default();
-        let events = self.delay_run_of(targets, params.url, expected, timeout, params.concurrency);
+        let events = streams::delay_run_events(
+            self.engine.clone(),
+            targets,
+            params.url.unwrap_or_default(),
+            expected,
+            timeout,
+            params.concurrency,
+        );
         Ok(Subscription::new(None, events))
     }
 
-    /// Tests `targets`, `concurrency` at a time.
+    /// Tests `targets`, `width` at a time.
     pub fn delay_run_of(
         &self,
         targets: Vec<(String, DelayTarget)>,
         url: Option<String>,
         expected: StatusRanges,
         timeout: u64,
-        concurrency: Option<u32>,
-    ) -> EventStream<DelayRunEvent> {
+        width: usize,
+    ) -> BoxStream<'static, (String, i32)> {
         streams::delay_run(
             self.engine.clone(),
             targets,
             url.unwrap_or_default(),
             expected,
             timeout,
-            concurrency,
+            width,
         )
     }
 

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use arc_swap::ArcSwap;
-use concord_common::backoff::{Attempt, GEO_RETRY_CAP, retry_until_loaded};
+use concord_common::backoff::{GEO_RETRY_CAP, retry_until_loaded};
 use concord_common::budget::DEFAULT_GEO_LIMIT;
 use concord_common::resets::Resets;
 use concord_common::sync::lock;
@@ -13,6 +13,7 @@ use concord_common::{
 use concord_config::geox::GeoConfig;
 use concord_download::{FetchRequest, Fetcher, Spilled};
 use concord_platform::HomeDir;
+use concord_rules::GeoFault;
 use concord_rules::geo::{GeoFile, GeoOpener, GeoStore};
 use tokio::sync::watch;
 use tokio::time::sleep;
@@ -226,6 +227,18 @@ impl GeoUpdater {
         })
     }
 
+    pub(crate) async fn repair(
+        &self,
+        fault: GeoFault,
+        urls: &GeoConfig,
+        fetcher: &dyn Fetcher,
+    ) -> Result<(), GeoUpdateError> {
+        match fault {
+            GeoFault::Missing(file) => self.fetch_missing(file, urls, fetcher).await,
+            GeoFault::Invalid(file) => self.replace_invalid(file, urls, fetcher).await,
+        }
+    }
+
     pub async fn fetch_missing(
         &self,
         file: GeoFile,
@@ -364,16 +377,16 @@ impl GeoUpdater {
                 let urls = self.urls.load_full();
                 if let Err(err) = self.fetch_missing(file, &urls, fetcher).await {
                     tracing::warn!("[GEO] {err}");
-                    return Attempt::Retry;
+                    return false;
                 }
             }
-            Attempt::Loaded
+            true
         };
         let moved = || {
             let ticket = self.network.ticket();
             async move { ticket.reset().await }
         };
-        if matches!(load().await, Attempt::Retry) {
+        if !load().await {
             retry_until_loaded(GEO_RETRY_CAP, stop, moved, load).await;
         }
     }

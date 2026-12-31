@@ -200,7 +200,7 @@ pub fn parse(args: &[String], env: impl Fn(&str) -> Option<OsString>) -> Result<
         ));
     }
     let home = (home.or_else(|| default_home(&env))).ok_or(Refusal::NoHome)?;
-    let config = config.unwrap_or_else(|| home.join(standalone::CONFIG_FILE));
+    let config = config.unwrap_or_else(|| home.join(concord_engine::ops::PROFILE_FILE));
     if check {
         return Ok(Command::Check { home, config });
     }
@@ -208,10 +208,7 @@ pub fn parse(args: &[String], env: impl Fn(&str) -> Option<OsString>) -> Result<
         keep_profile: true,
         config: Some(config),
         home,
-        memory_watchdog: None,
-        memory_limit: None,
-        memory_safety_margin: None,
-        memory_report_only: None,
+        watchdog: Default::default(),
     };
     Ok(Command::Run {
         options,
@@ -312,10 +309,7 @@ mod tests {
             config: Some(PathBuf::from(config)),
             keep_profile: true,
             home: PathBuf::from(home),
-            memory_watchdog: None,
-            memory_limit: None,
-            memory_safety_margin: None,
-            memory_report_only: None,
+            watchdog: Default::default(),
         };
         Command::Run {
             options,

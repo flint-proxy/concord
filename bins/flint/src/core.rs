@@ -92,7 +92,7 @@ impl Core {
         Ok(())
     }
 
-    /// The engine runs a config without the node it cannot build; here that is a refusal.
+    /// The engine runs a config with a node it cannot run, which then fails; here that is a refusal.
     async fn check(&self, config: &[u8]) -> Result<(), Say> {
         let raw =
             concord_config::parse_raw(config).map_err(|err| Say::ConfigRefused(err.to_string()))?;
