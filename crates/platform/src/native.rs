@@ -31,15 +31,8 @@ impl NativePlatform {
 
     /// `local_prefixes` for a phone: only of interfaces on a LAN. A carrier numbers its link from
     /// private ranges too, and a subnet route that overlaps one is still wanted there.
-    #[cfg(unix)]
     pub fn lan_prefixes(&self) -> Vec<(IpAddr, u8)> {
         self.tables().lan_prefixes()
-    }
-
-    /// No phone runs Windows; the crates for phones are only checked there.
-    #[cfg(windows)]
-    pub fn lan_prefixes(&self) -> Vec<(IpAddr, u8)> {
-        self.tables().local_prefixes()
     }
 
     fn tables(&self) -> Arc<netinfo::Tables> {
