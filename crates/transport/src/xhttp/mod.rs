@@ -14,6 +14,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll, ready};
 
+use concord_common::dial_pause::DialPause;
 use concord_common::idle::hold_all;
 use concord_common::resets::Resets;
 use concord_common::stream_buffer::{self, BufferRequirements, StreamBuffer};
@@ -55,6 +56,7 @@ struct Side {
     factory: Arc<RequestFactory>,
     make: Maker,
     manager: Option<ReuseManager>,
+    pause: Arc<DialPause>,
 }
 
 impl Side {
@@ -112,20 +114,27 @@ fn side(
     } = opts.side;
     let keep_alive = transport::keep_alive(opts.side.reuse.as_ref());
     let (tasks, resets) = (tasks.clone(), resets.clone());
+    let pause = Arc::<DialPause>::default();
     let make: Maker = match dial {
-        XhttpDial::Tcp(dial) => Arc::new(move || {
-            let (dial, tasks, resets) = (dial.clone(), tasks.clone(), resets.clone());
-            Transport::within(
-                http1,
-                dial,
-                keep_alive,
-                tasks,
-                windows,
-                stream_window,
-                resets,
-            )
-        }),
-        XhttpDial::Quic(dial) => Arc::new(move || Transport::h3(dial.clone(), tasks.clone())),
+        XhttpDial::Tcp(dial) => {
+            let dial = pause.paced(dial);
+            Arc::new(move || {
+                let (dial, tasks, resets) = (dial.clone(), tasks.clone(), resets.clone());
+                Transport::within(
+                    http1,
+                    dial,
+                    keep_alive,
+                    tasks,
+                    windows,
+                    stream_window,
+                    resets,
+                )
+            })
+        }
+        XhttpDial::Quic(dial) => {
+            let dial = pause.paced(dial);
+            Arc::new(move || Transport::h3(dial.clone(), tasks.clone()))
+        }
     };
     let manager = opts
         .side
@@ -137,6 +146,7 @@ fn side(
         factory: Arc::new(RequestFactory::new(opts, settings, browser.clone())),
         make,
         manager,
+        pause,
     })
 }
 
@@ -200,6 +210,9 @@ impl XhttpClient {
 
     pub fn reset_sessions(&self) {
         self.resets.bump();
+        for side in std::iter::once(&self.up).chain(&self.down) {
+            side.pause.reset();
+        }
         if let Some(manager) = &self.up.manager {
             manager.reset();
         }

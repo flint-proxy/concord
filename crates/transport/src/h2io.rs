@@ -23,7 +23,7 @@ pub use checked::checked_handshake;
 pub use conn::H2Conn;
 pub use drive::{Activity, spawn_handshake};
 pub(crate) use drive::{SilenceWatch, spawn_checked_connection};
-pub(crate) use slot::ClientSlot;
+pub(crate) use slot::{ClientSlot, DIAL_TIMEOUT};
 pub use slot::{StreamGuard, reserve_stream};
 
 /// Least and most padding of the empty END_STREAM DATA frame ahead of the reset, as Chromium's

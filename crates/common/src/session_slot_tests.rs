@@ -215,3 +215,76 @@ async fn a_barred_caller_bypasses_and_never_seeds_the_shared_slot() {
         assert_eq!(slot.get(|_| true).as_deref().copied(), held);
     }
 }
+
+#[tokio::test(start_paused = true)]
+async fn everyone_who_waited_for_a_shared_dial_takes_its_failure() {
+    let slot = SessionSlot::<u8>::default();
+    let tasks = Tasks::current(Default::default(), Default::default());
+    let dials = Arc::new(AtomicUsize::new(0));
+    let offer = || {
+        let dials = dials.clone();
+        let dial = async move {
+            dials.fetch_add(1, Ordering::SeqCst);
+            tokio::time::sleep(LIMIT).await;
+            Err(io::ErrorKind::TimedOut.into())
+        };
+        slot.offer_shared(&tasks, |_| true, |_| Box::pin(dial), |_| {})
+    };
+    let gives_up = tokio::time::timeout(LIMIT / 2, offer());
+    let waiting = futures_util::future::join_all((0..50).map(|_| offer()));
+    let (gave_up, waited) = tokio::join!(gives_up, waiting);
+    assert!(gave_up.is_err());
+    for outcome in waited {
+        assert_eq!(outcome.unwrap_err().kind(), io::ErrorKind::TimedOut);
+    }
+    assert_eq!(dials.load(Ordering::SeqCst), 1);
+    offer().await.unwrap_err();
+    assert_eq!(dials.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_reset_fails_all_of_a_detached_dial_and_only_the_first_of_a_shared_one() {
+    let tasks = Tasks::current(Default::default(), Default::default());
+    let (env, slot) = (env(), SessionSlot::<u8>::default());
+    let cx = DialCx::new(&env, Initiator::Other, None);
+    let made = async || {
+        tokio::time::sleep(LIMIT / 4).await;
+        Ok(Arc::new(1))
+    };
+    let reset = async || {
+        tokio::time::sleep(LIMIT / 8).await;
+        slot.reset();
+    };
+    let detached = || {
+        slot.offer_detached(
+            &cx,
+            &tasks,
+            LIMIT,
+            |_| true,
+            move |_| Box::pin(made()),
+            |_| {},
+        )
+    };
+    let (first, second, ()) = tokio::join!(detached(), detached(), reset());
+    assert!(first.is_err() && second.is_err());
+    let shared = || slot.offer_shared(&tasks, |_| true, |_| Box::pin(made()), |_| {});
+    let (first, second, ()) = tokio::join!(shared(), shared(), reset());
+    assert_eq!(first.unwrap_err().kind(), io::ErrorKind::ConnectionAborted);
+    assert_eq!(*second.unwrap(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_shared_dial_ends_with_its_slot() {
+    let tasks = Tasks::current(Default::default(), Default::default());
+    let (running, ended) = tokio::sync::oneshot::channel::<()>();
+    let dial = async move {
+        let _running = running;
+        std::future::pending().await
+    };
+    let slot = SessionSlot::<u8>::default();
+    let offer = slot.offer_shared(&tasks, |_| true, |_| Box::pin(dial), |_| {});
+    tokio::time::timeout(LIMIT, offer).await.unwrap_err();
+    drop(slot);
+    let ended = tokio::time::timeout(LIMIT, ended).await;
+    assert!(ended.expect("the dial outlived its slot").is_err());
+}

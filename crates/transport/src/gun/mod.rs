@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
+use concord_common::dial_pause::DialPause;
 use concord_common::idle::Slots;
 use concord_common::sync::lock;
 use concord_common::{BoxStream, IdleConnections, Tasks};
@@ -53,6 +54,7 @@ pub struct GunClient {
     opts: GrpcOptions,
     dial: DialFn,
     pool: Mutex<Slots<ClientSlot>>,
+    pause: Arc<DialPause>,
     tasks: Tasks,
     windows: Option<concord_common::H2WindowLimit>,
 }
@@ -66,16 +68,19 @@ impl GunClient {
         tasks: Tasks,
         windows: Option<concord_common::H2WindowLimit>,
     ) -> Arc<GunClient> {
+        let pause = Arc::<DialPause>::default();
         Arc::new(GunClient {
             opts,
-            dial,
+            dial: pause.paced(dial),
             pool: Mutex::default(),
+            pause,
             tasks,
             windows,
         })
     }
 
     pub(crate) fn reset_sessions(&self) {
+        self.pause.reset();
         let pooled = std::mem::take(&mut lock(&self.pool).made);
         for slot in pooled {
             slot.reset();
