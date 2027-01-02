@@ -89,6 +89,9 @@ pub(crate) struct Config {
     pub local_error_reset_streams_max: Option<usize>,
     pub settings: frame::Settings,
     pub data_frame_budget: DataFrameBudget,
+    // Concord: see `client::Builder::hold_half_windows` and `refund_connection_on_arrival`.
+    pub hold_half_windows: bool,
+    pub refund_connection_on_arrival: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -286,6 +289,8 @@ fn streams_config(config: &Config) -> streams::Config {
             .map(|max| max as usize),
         local_max_error_reset_streams: config.local_error_reset_streams_max,
         data_frame_budget: config.data_frame_budget,
+        hold_half_windows: config.hold_half_windows,
+        refund_connection_on_arrival: config.refund_connection_on_arrival,
     }
 }
 

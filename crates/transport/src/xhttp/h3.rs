@@ -3,10 +3,12 @@ use std::sync::Arc;
 
 use ::h3::error::StreamError;
 use bytes::Bytes;
+use concord_common::dial::bounded;
 use concord_common::session_slot::SessionSlot;
 use futures_util::future::BoxFuture;
 use tokio::io::AsyncReadExt;
 
+use crate::h2io::DIAL_TIMEOUT;
 use crate::h3io::{BidiStream, H3Conn, H3Response, H3Upload, H3Writer, h3_io_error as error};
 
 use super::BoxRead;
@@ -42,14 +44,18 @@ impl H3Transport {
         }
     }
 
-    async fn establish(&self, scope: &crate::DialScope) -> io::Result<Arc<Session>> {
-        let (conn, guard) = scope.scoped((self.dial)()).await?;
+    async fn establish(
+        dial: QuicDialFn,
+        tasks: concord_common::Tasks,
+        scope: crate::DialScope,
+    ) -> io::Result<Arc<Session>> {
+        let (conn, guard) = scope.scoped(dial()).await?;
         let made = ::h3::client::builder()
             .send_grease(false)
             .build(h3_quinn::Connection::new(conn.clone()))
             .await
             .map_err(error)?;
-        let h3 = H3Conn::spawn(conn, made, guard, &self.tasks);
+        let h3 = H3Conn::spawn(conn, made, guard, &tasks);
         Ok(Arc::new(Session(h3)))
     }
 
@@ -59,15 +65,16 @@ impl H3Transport {
         request: http::Request<()>,
         scope: &crate::DialScope,
     ) -> io::Result<(Arc<Session>, Result<BidiStream, StreamError>)> {
-        let session = self
-            .session
-            .offer_unless(
-                scope.is_barred(),
-                |session| session.0.takes_streams(),
-                self.establish(scope),
-                drop,
-            )
-            .await?;
+        let dial = Self::establish(self.dial.clone(), self.tasks.clone(), scope.clone());
+        let dial = Box::pin(bounded(Some(DIAL_TIMEOUT), dial));
+        let session = if scope.is_barred() {
+            dial.await?
+        } else {
+            let usable = |session: &Session| session.0.takes_streams();
+            self.session
+                .offer_shared(&self.tasks, usable, |_| dial, drop)
+                .await?
+        };
         let sent = session.0.send(request).await;
         if sent.is_err() {
             self.session.forget(&session);

@@ -5,12 +5,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
+use concord_common::dial::bounded;
 use concord_common::linger::until_closed;
 use concord_common::resets::Resets;
 use concord_common::session_slot::SessionSlot;
 use concord_common::{IdleConnections, Tasks};
+use futures_util::FutureExt as _;
 
 use super::{H2Conn, INITIAL_MAX_SEND_STREAMS, h2_io_error, spawn_handshake};
+
+/// How long one dial, its handshakes included, may take.
+pub(crate) const DIAL_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// One stream of a connection's count, given back when dropped.
 pub struct StreamGuard(Arc<AtomicUsize>, usize);
@@ -99,18 +104,26 @@ impl ClientSlot {
         resets: Option<&Resets>,
         scope: &crate::DialScope,
     ) -> io::Result<(h2::client::SendRequest<Bytes>, Arc<H2Conn>)> {
-        let establish = async || {
-            let ticket = Some(resets.map_or_else(|| self.conn.ticket(), Resets::ticket));
-            let io = until_closed(scope.scoped(dial()).await?, tasks, ticket);
-            let conn = spawn_handshake(builder, io, tasks, ping_interval).await?;
-            Ok(Arc::new(conn))
+        let establish = |slot| {
+            let ticket = Some(resets.map_or(slot, Resets::ticket));
+            let (dial, builder) = (dial.clone(), builder.clone());
+            let (tasks, scope) = (tasks.clone(), scope.clone());
+            let dial = async move {
+                let io = until_closed(scope.scoped(dial()).await?, &tasks, ticket);
+                let conn = spawn_handshake(&builder, io, &tasks, ping_interval).await?;
+                Ok(Arc::new(conn))
+            };
+            bounded(Some(DIAL_TIMEOUT), dial).boxed()
         };
         let mut retried = false;
         loop {
-            let conn = self
-                .conn
-                .offer_unless(scope.is_barred(), H2Conn::takes_streams, establish(), drop)
-                .await?;
+            let conn = if scope.is_barred() {
+                establish(self.conn.ticket()).await?
+            } else {
+                self.conn
+                    .offer_shared(tasks, H2Conn::takes_streams, establish, drop)
+                    .await?
+            };
             match conn.requests()?.ready().await {
                 Ok(ready) => return Ok((ready, conn)),
                 Err(err) if retried => return Err(h2_io_error(err)),

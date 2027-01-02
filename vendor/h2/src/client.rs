@@ -345,6 +345,12 @@ pub struct Builder {
     // Concord: see `Builder::index_pseudo_headers`.
     index_pseudo_headers: bool,
 
+    // Concord: see `Builder::hold_half_windows`.
+    hold_half_windows: bool,
+
+    // Concord: see `Builder::refund_connection_on_arrival`.
+    refund_connection_on_arrival: bool,
+
     /// The stream ID of the first (lowest) stream. Subsequent streams will use
     /// monotonically increasing stream IDs.
     stream_id: StreamId,
@@ -678,6 +684,8 @@ impl Builder {
             initial_max_send_streams: usize::MAX,
             settings: Default::default(),
             index_pseudo_headers: true,
+            hold_half_windows: false,
+            refund_connection_on_arrival: false,
             stream_id: 1.into(),
             local_max_error_reset_streams: Some(proto::DEFAULT_LOCAL_RESET_COUNT_MAX),
             data_frame_budget: proto::DataFrameBudget::Auto,
@@ -690,6 +698,25 @@ impl Builder {
     /// Chromium sends them. The default, `true`, indexes them like any other header.
     pub fn index_pseudo_headers(&mut self, enabled: bool) -> &mut Self {
         self.index_pseudo_headers = enabled;
+        self
+    }
+
+    // Concord: Chromium's WINDOW_UPDATE rhythm for clients that copy its fingerprint.
+    /// Whether a window is given back once about half of its full size is spent, as Chromium
+    /// does. The default, `false`, gives it back once half of what the peer has left is spent,
+    /// which is a third of the window. The connection window follows only together with
+    /// `refund_connection_on_arrival`.
+    pub fn hold_half_windows(&mut self, enabled: bool) -> &mut Self {
+        self.hold_half_windows = enabled;
+        self
+    }
+
+    // Concord: a connection window of a browser's size, shared with streams nobody reads.
+    /// Whether the connection window is given back for DATA as it arrives instead of when the
+    /// stream's owner releases it. A stream left unread then holds its own window alone, and the
+    /// stream windows are all that bounds what the connection buffers. The default is `false`.
+    pub fn refund_connection_on_arrival(&mut self, enabled: bool) -> &mut Self {
+        self.refund_connection_on_arrival = enabled;
         self
     }
 
@@ -1315,6 +1342,8 @@ impl Builder {
             local_error_reset_streams_max: self.local_max_error_reset_streams,
             settings: self.settings,
             data_frame_budget: self.data_frame_budget,
+            hold_half_windows: self.hold_half_windows,
+            refund_connection_on_arrival: self.refund_connection_on_arrival,
         }
     }
 }

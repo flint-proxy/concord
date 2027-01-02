@@ -15,6 +15,7 @@ fn parts(conn: H2Conn) -> (h2::client::SendRequest<Bytes>, Arc<Activity>) {
 }
 
 mod cancellation;
+mod chromium;
 mod direct_write;
 mod opening;
 
@@ -553,7 +554,7 @@ async fn client_builder_advertises_no_more_than_its_window_limit() {
 async fn a_chosen_stream_window_is_advertised_within_the_limit() {
     let limit = concord_common::H2WindowLimit::new(512 << 10, 4 << 20).unwrap();
     for (chosen, limit, stream) in [
-        (0, None, 4 << 20),
+        (0, None, 6 << 20),
         (8 << 20, None, 8 << 20),
         (8 << 20, Some(limit), 512 << 10),
         (64 << 10, Some(limit), 64 << 10),
@@ -561,7 +562,7 @@ async fn a_chosen_stream_window_is_advertised_within_the_limit() {
         let (near, mut far) = duplex(1 << 16);
         let observed = tokio::spawn(async move { client_settings(&mut far).await });
         let io = Box::new(near) as BoxStream;
-        let builder = client_builder_with(chosen, limit);
+        let builder = chromium_builder(chosen, limit);
         let (_sender, conn) = builder.handshake::<_, Bytes>(io).await.unwrap();
         let driver = tokio::spawn(conn);
         let (settings, _) = observed.await.unwrap();

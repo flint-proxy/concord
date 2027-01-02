@@ -765,10 +765,10 @@ mod tests {
     async fn an_xhttp_receive_buffer_is_the_window_of_each_side() {
         let key = "max-receive-buffer-per-stream";
         for (main, download, want) in [
-            (None, None, (4 << 20, 4 << 20)),
+            (None, None, (6 << 20, 6 << 20)),
             (Some(8 << 20), None, (8 << 20, 8 << 20)),
-            (Some(8 << 20), Some(0), (8 << 20, 4 << 20)),
-            (None, Some(1 << 20), (4 << 20, 1 << 20)),
+            (Some(8 << 20), Some(0), (8 << 20, 6 << 20)),
+            (None, Some(1 << 20), (6 << 20, 1 << 20)),
         ] {
             let up = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let down = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -47,6 +47,8 @@ pub mod decryption;
 #[cfg(feature = "io")]
 pub mod dial;
 #[cfg(feature = "io")]
+pub mod dial_pause;
+#[cfg(feature = "io")]
 pub mod dns_relay;
 #[cfg(feature = "io")]
 pub mod error;

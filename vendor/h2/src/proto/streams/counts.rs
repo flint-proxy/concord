@@ -390,6 +390,8 @@ mod tests {
             remote_max_initiated: None,
             local_max_error_reset_streams: None,
             data_frame_budget: DataFrameBudget::Configured(DEFAULT_DATA_FRAME_BUDGET),
+            hold_half_windows: false,
+            refund_connection_on_arrival: false,
         }
     }
 
@@ -437,6 +439,8 @@ mod tests {
             peer::Dyn::Server,
             &Config {
                 data_frame_budget: DataFrameBudget::Auto,
+                hold_half_windows: false,
+                refund_connection_on_arrival: false,
                 ..counts_config()
             },
         );
@@ -450,6 +454,8 @@ mod tests {
             peer::Dyn::Server,
             &Config {
                 data_frame_budget: DataFrameBudget::Configured(123),
+                hold_half_windows: false,
+                refund_connection_on_arrival: false,
                 ..counts_config()
             },
         );

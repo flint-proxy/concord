@@ -149,42 +149,111 @@ impl<T> SessionSlot<T> {
             let limit = cx.remaining().map_or(limit, |left| limit.min(left));
             return bounded(Some(limit), establish(cx)).await;
         }
-        let mut outcome = {
-            let mut held = lock(&self.held);
-            if let Some(conn) = held.usable(usable) {
-                return Ok(conn);
-            }
-            match &held.detached {
-                Some(running) if running.has_changed().is_ok() => running.clone(),
-                _ => {
-                    let (done, running) = watch::channel(None);
-                    held.detached = Some(running.clone());
-                    let (slot, env) = (self.held.clone(), cx.env.clone());
-                    let ticket = held.resets.ticket();
-                    drop(tasks.spawn(inherit(async move {
-                        let cx = DialCx::new(&env, Initiator::Proxy, None);
-                        let made = ticket.dial(bounded(Some(limit), establish(&cx))).await;
-                        let made = made.and_then(|conn| adopt(&slot, &ticket, conn, discard));
-                        {
-                            let mut held = lock(&slot);
-                            if ticket.current() {
-                                held.detached = None;
-                            }
-                        }
-                        done.send_replace(Some(made.map_err(Arc::new)));
-                    })));
-                    running
-                }
-            }
+        let env = cx.env.clone();
+        let dial = async move {
+            let cx = DialCx::new(&env, Initiator::Proxy, None);
+            bounded(Some(limit), establish(&cx)).await
         };
-        let settled = bounded(cx.remaining(), async {
-            let settled = outcome.wait_for(Option::is_some).await;
-            Ok(settled.ok().and_then(|settled| settled.clone()))
-        });
-        match settled.await? {
-            Some(made) => made.map_err(|err| shared(&err)),
-            None => Err(io::Error::other("the shared dial was dropped")),
+        bounded(
+            cx.remaining(),
+            self.join(tasks, false, usable, |_| Box::pin(dial), discard),
+        )
+        .await
+    }
+
+    /// Like `offer_detached`, for a `dial` that limits itself. A reset fails only the caller that
+    /// began the dial, and the others dial again on the new network.
+    pub async fn offer_shared(
+        &self,
+        tasks: &Tasks,
+        usable: impl Fn(&T) -> bool,
+        dial: impl FnOnce(Ticket) -> BoxFuture<'static, io::Result<Arc<T>>>,
+        discard: impl FnOnce(Arc<T>) + Send + 'static,
+    ) -> io::Result<Arc<T>>
+    where
+        T: Send + Sync + 'static,
+    {
+        self.join(tasks, true, usable, dial, discard).await
+    }
+
+    async fn join(
+        &self,
+        tasks: &Tasks,
+        redial: bool,
+        usable: impl Fn(&T) -> bool,
+        dial: impl FnOnce(Ticket) -> BoxFuture<'static, io::Result<Arc<T>>>,
+        discard: impl FnOnce(Arc<T>) + Send + 'static,
+    ) -> io::Result<Arc<T>>
+    where
+        T: Send + Sync + 'static,
+    {
+        let mut own = Some((dial, discard));
+        loop {
+            let (mut running, joined, unusable) = {
+                let mut held = lock(&self.held);
+                if let Some(conn) = held.usable(&usable) {
+                    return Ok(conn);
+                }
+                let running = held.detached.clone();
+                match running.filter(|running| running.has_changed().is_ok()) {
+                    Some(running) => (running, Some(held.resets.ticket()), None),
+                    None => {
+                        let Some((dial, discard)) = own.take() else {
+                            return Err(overtaken());
+                        };
+                        // As in `offer_unless`.
+                        let unusable = held.take();
+                        let dial = dial(held.resets.ticket());
+                        let running = self.start(&mut held, tasks, dial, discard);
+                        (running, None, unusable)
+                    }
+                }
+            };
+            drop(unusable);
+            let settled = running.wait_for(Option::is_some).await;
+            let made = match settled.ok().and_then(|settled| settled.clone()) {
+                Some(made) => made.map_err(|err| shared(&err)),
+                None => Err(io::Error::other("the shared dial was dropped")),
+            };
+            if !redial || joined.is_none_or(|ticket| ticket.current()) {
+                return made;
+            }
         }
+    }
+
+    fn start(
+        &self,
+        held: &mut Held<T>,
+        tasks: &Tasks,
+        dial: BoxFuture<'static, io::Result<Arc<T>>>,
+        discard: impl FnOnce(Arc<T>) + Send + 'static,
+    ) -> watch::Receiver<Outcome<T>>
+    where
+        T: Send + Sync + 'static,
+    {
+        let (done, running) = watch::channel(None);
+        held.detached = Some(running.clone());
+        // Weak, so that the dial ends with the slot, whose ticket is then no longer good.
+        let (slot, ticket) = (Arc::downgrade(&self.held), held.resets.ticket());
+        drop(tasks.spawn(inherit(async move {
+            let made = ticket.dial(dial).await;
+            let made = match slot.upgrade() {
+                Some(slot) => {
+                    let made = made.and_then(|conn| adopt(&slot, &ticket, conn, discard));
+                    let mut held = lock(&slot);
+                    if ticket.current() {
+                        held.detached = None;
+                    }
+                    made
+                }
+                None => {
+                    made.map(discard).ok();
+                    Err(overtaken())
+                }
+            };
+            done.send_replace(Some(made.map_err(Arc::new)));
+        })));
+        running
     }
 
     pub fn reset(&self) -> Option<Arc<T>> {

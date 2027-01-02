@@ -83,6 +83,10 @@ pub struct Config {
 
     /// Connection-level budget policy for DATA framing overhead.
     pub(crate) data_frame_budget: DataFrameBudget,
+
+    // Concord: see `client::Builder::hold_half_windows` and `refund_connection_on_arrival`.
+    pub hold_half_windows: bool,
+    pub refund_connection_on_arrival: bool,
 }
 
 trait DebugStructExt<'a, 'b> {

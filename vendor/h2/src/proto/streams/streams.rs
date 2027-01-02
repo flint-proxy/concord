@@ -336,6 +336,11 @@ where
         let priority = request
             .extensions_mut()
             .remove::<crate::ext::StreamPriority>();
+        // Concord: see `ext::AuthorityFirst`.
+        let authority_first = request
+            .extensions_mut()
+            .remove::<crate::ext::AuthorityFirst>()
+            .is_some();
 
         // Clear before taking lock, incase extensions contain a StreamRef.
         request.extensions_mut().clear();
@@ -384,13 +389,16 @@ where
         }
 
         // Convert the message
-        let headers = client::Peer::convert_send_message(
+        let mut headers = client::Peer::convert_send_message(
             stream_id,
             request,
             protocol,
             priority,
             end_of_stream,
         )?;
+        if authority_first {
+            headers.set_authority_first();
+        }
 
         let mut stream = me.store.insert(stream.id, stream);
 

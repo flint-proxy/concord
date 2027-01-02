@@ -200,6 +200,10 @@
 
 ### Fixes
 
+- A download through XHTTP is no longer held back by a 4 MiB window on a long path, and the HTTP/2 of an XHTTP node now looks
+  like Chrome's: its settings, windows, header order and how seldom it confirms what it has read.
+- When a server stops answering, the connections waiting for a gRPC or XHTTP node share one dial and its failure, instead of
+  dialing one after another. While the server refuses, the node's dials wait for a pause that grows to a second.
 - REALITY nodes without `client-version` connect to Xray servers with a `minClientVer`: Concord names Xray 26.12.31 to
   the server. It named 1.8.2 before, and such a server answered with its cover site. A node whose server has a
   `maxClientVer` under 26.12.31 now needs `client-version` set to a version the server takes.

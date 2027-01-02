@@ -75,6 +75,9 @@ pub struct Pseudo {
 
     // Response
     pub status: Option<StatusCode>,
+
+    // Concord: see `ext::AuthorityFirst`.
+    pub authority_first: bool,
 }
 
 #[derive(Debug)]
@@ -261,6 +264,11 @@ impl Headers {
     #[cfg(feature = "unstable")]
     pub fn pseudo_mut(&mut self) -> &mut Pseudo {
         &mut self.header_block.pseudo
+    }
+
+    // Concord: see `ext::AuthorityFirst`.
+    pub(crate) fn set_authority_first(&mut self) {
+        self.header_block.pseudo.authority_first = true;
     }
 
     pub(crate) fn pseudo(&self) -> &Pseudo {
@@ -599,6 +607,7 @@ impl Pseudo {
             path,
             protocol,
             status: None,
+            authority_first: false,
         };
 
         // If the URI includes a scheme component, add it to the pseudo headers
@@ -623,6 +632,7 @@ impl Pseudo {
             path: None,
             protocol: None,
             status: Some(status),
+            authority_first: false,
         }
     }
 
@@ -731,6 +741,13 @@ impl Iterator for Iter {
         if let Some(ref mut pseudo) = self.pseudo {
             if let Some(method) = pseudo.method.take() {
                 return Some(Method(method));
+            }
+
+            // Concord: see `ext::AuthorityFirst`.
+            if pseudo.authority_first {
+                if let Some(authority) = pseudo.authority.take() {
+                    return Some(Authority(authority));
+                }
             }
 
             if let Some(scheme) = pseudo.scheme.take() {
