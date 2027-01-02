@@ -178,6 +178,9 @@ async fn the_first_packet_reaches_a_relay_that_was_down_for_long() {
     deliver(&a, &mut b, &udp(ALICE, BOB, b"before")).await;
     alice.env.refuse("127.0.0.1");
     net.relay.drop_connections();
+    // Only Alice is cut off. On the fast clock Bob's own way back would time out.
+    let back = net.relay.until(|| !net.relay.connected().is_empty());
+    within("Bob back at the relay", back).await;
     quiet(&net.relay, 300).await;
 
     alice.env.unblock("127.0.0.1");
