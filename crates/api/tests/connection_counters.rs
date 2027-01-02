@@ -61,6 +61,8 @@ impl Rig {
                     path: config.to_str().unwrap().to_string(),
                     setup: Default::default(),
                 },
+                generation: None,
+                keep_on_reject: false,
             })
             .await
             .unwrap();
