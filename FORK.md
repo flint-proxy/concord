@@ -31,11 +31,14 @@ It is the counterpart of [flint-proxy/mihomo](https://github.com/flint-proxy/mih
   names 26.12.31, where mihomo names 1.8.2 and such a server refuses it.
 - XHTTP keeps the query of `path` as written, upper-cases `uplink-http-method`, takes Xray's defaults for padding and
   drops expired connections from reuse. The record size of VLESS Encryption is Xray's.
+- The HTTP/2 of an XHTTP node is Chrome's: settings, windows, header order and how seldom it confirms what it has read.
 
 **Groups and connections**
 
 - A node that fails slowly is left sooner: two failed dials in a row start a health check, and UDP failures count in
   every group. flint-proxy/mihomo does the same.
+- While a server of a gRPC or XHTTP node fails, its connections share one dial and its failure, and after a refusal the
+  next dial waits for a pause of up to a second.
 - Closing all connections no longer answers a client whose dial finishes at that moment.
 
 **For an app that embeds the core**
