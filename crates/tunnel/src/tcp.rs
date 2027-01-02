@@ -8,8 +8,8 @@ use concord_common::query_trail::traced;
 use concord_common::stream::PeekedStream;
 use concord_common::task::until_cancelled;
 use concord_common::{
-    Address, Answer, BoxStream, ConnEnd, ConnStep, Decryption, EndReason, FlowMeta, Stream,
-    Undecrypted,
+    Address, Answer, BoxStream, ConnEnd, ConnStep, Decryption, EndReason, FlowMeta, Network,
+    Stream, Undecrypted,
 };
 use concord_group::{SmartFlow, Touch};
 use concord_net::{Direction, Meter, RelayEnd, RelayOutcome, relay};
@@ -594,7 +594,7 @@ pub(crate) async fn dial_once(
 
 #[cfg(test)]
 mod tests {
-    use concord_common::{Network, NullSink};
+    use concord_common::NullSink;
     use concord_net::LoopbackGuard;
 
     use concord_common::{InboundInfo, InboundKind};
