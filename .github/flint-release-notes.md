@@ -11,7 +11,7 @@ Where Concord differs from mihomo: [docs/compatibility.md](https://github.com/fl
 | `concord-linux-amd64` | x86-64 Linux |
 | `concord-linux-armv7` | 32-bit ARM routers with NEON |
 | `concord-linux-mipsle-softfloat` | MIPS routers such as MT7621, experimental: checked in an emulator only, wants 128 MB of memory or more |
-| `concord-darwin-arm64`, `concord-darwin-amd64` | macOS 13 or later, not notarized |
+| `concord-darwin-arm64`, `concord-darwin-amd64` | macOS 13 or later, not notarized. They may be added some hours after the rest |
 | `concord-windows-amd64`, `concord-windows-arm64` | Windows, unsigned |
 
 The Linux builds are static. Check a download against `SHA256SUMS`, or with
