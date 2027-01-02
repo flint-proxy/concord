@@ -10,6 +10,29 @@ use super::config::{Draw, Settings, XhttpOptions, normalized_path, split_path_qu
 use super::padding;
 use crate::http1::{HeaderMap, escape_path};
 
+/// The order of a Chromium `fetch()`'s headers. Ones it does not have go in the empty place.
+const CHROMIUM_FETCH: [&str; 19] = [
+    "pragma",
+    "cache-control",
+    "",
+    "sec-ch-ua-platform",
+    "user-agent",
+    "sec-ch-ua",
+    "dnt",
+    "content-type",
+    "sec-ch-ua-mobile",
+    "accept",
+    "origin",
+    "sec-fetch-site",
+    "sec-fetch-mode",
+    "sec-fetch-dest",
+    "referer",
+    "accept-encoding",
+    "accept-language",
+    "cookie",
+    "priority",
+];
+
 /// A request before it meets a transport. The path is the decoded one, as in
 /// Go's `url.URL`, and is escaped when written.
 #[derive(Clone, Debug)]
@@ -80,6 +103,14 @@ impl Built {
     }
 
     pub fn finish(&mut self) {
+        self.join_cookies();
+        // Only Chromium's own headers have these hints, and the profile may have set others.
+        if self.headers.get("Sec-CH-UA").is_some() {
+            self.headers.order(&CHROMIUM_FETCH);
+        }
+    }
+
+    fn join_cookies(&mut self) {
         if self.cookies.is_empty() {
             return;
         }
@@ -273,6 +304,42 @@ impl RequestFactory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_has_its_headers_in_the_order_of_a_chromium_fetch() {
+        let names = |agent: Option<&str>| {
+            let mut opts = XhttpOptions::default();
+            opts.side.headers.push(("X-Own".into(), "1".into()));
+            if let Some(agent) = agent {
+                opts.side.headers.push(("User-Agent".into(), agent.into()));
+            }
+            let settings = Settings::resolve(&opts).unwrap();
+            let factory = RequestFactory::new(opts, settings, Browser::new());
+            let req = factory.stream_request("POST", "", true);
+            let names = req.headers.iter().map(|(name, _)| name.to_lowercase());
+            names.collect::<Vec<_>>()
+        };
+        let chromium = [
+            "pragma",
+            "cache-control",
+            "x-own",
+            "sec-ch-ua-platform",
+            "user-agent",
+            "sec-ch-ua",
+            "dnt",
+            "content-type",
+            "sec-ch-ua-mobile",
+            "accept",
+            "sec-fetch-site",
+            "sec-fetch-mode",
+            "sec-fetch-dest",
+            "referer",
+            "accept-language",
+            "priority",
+        ];
+        assert_eq!(names(None), chromium);
+        assert_eq!(names(Some("mine/1"))[..2], ["x-own", "user-agent"]);
+    }
     use crate::xhttp::config::XhttpSide;
 
     fn factory(opts: XhttpOptions) -> RequestFactory {

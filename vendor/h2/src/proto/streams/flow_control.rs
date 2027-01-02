@@ -107,6 +107,15 @@ impl FlowControl {
         }
     }
 
+    // Concord: see `client::Builder::hold_half_windows`.
+    /// As `unclaimed_capacity`, for a threshold of the caller's.
+    pub fn unclaimed_from(&self, threshold: WindowSize) -> Option<WindowSize> {
+        let unclaimed = i64::from(self.available.0) - i64::from(self.window_size.0);
+        WindowSize::try_from(unclaimed)
+            .ok()
+            .filter(|&unclaimed| unclaimed > 0 && unclaimed >= threshold)
+    }
+
     /// Increase the window size.
     ///
     /// This is called after receiving a WINDOW_UPDATE frame

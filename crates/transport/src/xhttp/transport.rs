@@ -11,6 +11,7 @@ use concord_common::sync::lock;
 use concord_common::{IdleConnections, Tasks};
 use futures_util::future::BoxFuture;
 use h2::client::SendRequest;
+use h2::ext::{AuthorityFirst, StreamPriority};
 use http::{Method, Request};
 use tokio::io::AsyncReadExt;
 
@@ -21,9 +22,16 @@ use super::request::Built;
 use super::{BoxRead, Upload};
 use crate::DialFn;
 use crate::h2io::{
-    ClientSlot, H2Reader, H2Writer, Incoming, StreamGuard, client_builder_with, h2_io_error,
+    ClientSlot, H2Reader, H2Writer, Incoming, StreamGuard, chromium_builder, h2_io_error,
 };
 use crate::http1::invalid;
+
+/// Chromium's for a `fetch()`, urgency 1: `Spdy3PriorityToHttp2Weight`, one less on the wire.
+const FETCH_PRIORITY: StreamPriority = StreamPriority {
+    dependency: 0,
+    weight: 219,
+    exclusive: true,
+};
 
 const CHROME_H2_KEEP_ALIVE: Duration = Duration::from_secs(45);
 
@@ -50,7 +58,7 @@ pub(crate) struct H2Transport {
 
 impl H2Transport {
     async fn sender(&self, scope: &crate::DialScope) -> io::Result<SendRequest<Bytes>> {
-        let builder = client_builder_with(self.stream_window, self.windows);
+        let builder = chromium_builder(self.stream_window, self.windows);
         let ready = self.slot.ready_sender_for(
             &self.dial,
             &builder,
@@ -64,6 +72,8 @@ impl H2Transport {
 
     fn request(req: &Built) -> io::Result<Request<()>> {
         let mut builder = Request::builder()
+            .extension(AuthorityFirst)
+            .extension(FETCH_PRIORITY)
             .method(
                 Method::from_bytes(req.method.as_bytes())
                     .map_err(|e| io::Error::new(io::ErrorKind::InvalidInput, e))?,

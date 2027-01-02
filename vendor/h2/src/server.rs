@@ -1547,6 +1547,8 @@ where
                                 .local_max_error_reset_streams,
                             settings: self.builder.settings.clone(),
                             data_frame_budget: self.builder.data_frame_budget,
+                            hold_half_windows: false,
+                            refund_connection_on_arrival: false,
                         },
                     );
 

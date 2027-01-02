@@ -18,6 +18,11 @@ pub struct StreamPriority {
     pub exclusive: bool,
 }
 
+// Concord: the pseudo-header order of Chromium.
+/// Given as a request extension, sends `:authority` ahead of `:scheme`, as Chromium does.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AuthorityFirst;
+
 /// Represents the `:protocol` pseudo-header used by
 /// the [Extended CONNECT Protocol].
 ///

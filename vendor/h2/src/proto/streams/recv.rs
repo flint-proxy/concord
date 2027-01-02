@@ -56,6 +56,11 @@ pub(super) struct Recv {
 
     /// If extended connect protocol is enabled.
     is_extended_connect_protocol_enabled: bool,
+
+    // Concord: see `client::Builder::hold_half_windows` and `refund_connection_on_arrival`.
+    hold_half_windows: bool,
+    refund_connection_on_arrival: bool,
+    target_connection_window: WindowSize,
 }
 
 #[derive(Debug)]
@@ -110,6 +115,33 @@ impl Recv {
             buffer: Buffer::new(),
             is_push_enabled: config.local_push_enabled,
             is_extended_connect_protocol_enabled: config.extended_connect_protocol_enabled,
+            hold_half_windows: config.hold_half_windows,
+            refund_connection_on_arrival: config.refund_connection_on_arrival,
+            target_connection_window: DEFAULT_INITIAL_WINDOW_SIZE,
+        }
+    }
+
+    // Concord: see `client::Builder::hold_half_windows`.
+    fn connection_update(&self) -> Option<WindowSize> {
+        // Unread streams can hold so much of a window not refunded on arrival that what is left
+        // never reaches half of it.
+        if !self.refund_connection_on_arrival {
+            return self.flow.unclaimed_capacity();
+        }
+        self.window_update(&self.flow, self.target_connection_window)
+    }
+
+    fn stream_update(&self, flow: &FlowControl) -> Option<WindowSize> {
+        self.window_update(flow, self.init_window_sz)
+    }
+
+    fn window_update(&self, flow: &FlowControl, full: WindowSize) -> Option<WindowSize> {
+        if self.hold_half_windows {
+            // Chromium waits for more than half. A bit less lets the peer, which has the other
+            // half left, earn two updates per round trip and so use the whole window.
+            flow.unclaimed_from(full / 2 - full / 64)
+        } else {
+            flow.unclaimed_capacity()
         }
     }
 
@@ -446,6 +478,11 @@ impl Recv {
             self.in_flight_data,
         );
 
+        // Concord: `consume_connection_window` has given it back already.
+        if self.refund_connection_on_arrival {
+            return;
+        }
+
         // Decrement in-flight data
         self.in_flight_data -= capacity;
 
@@ -454,7 +491,7 @@ impl Recv {
         let _res = self.flow.assign_capacity(capacity);
         debug_assert!(_res.is_ok());
 
-        if self.flow.unclaimed_capacity().is_some() {
+        if self.connection_update().is_some() {
             if let Some(task) = task.take() {
                 task.wake();
             }
@@ -484,7 +521,7 @@ impl Recv {
         let _res = stream.recv_flow.assign_capacity(capacity);
         debug_assert!(_res.is_ok());
 
-        if stream.recv_flow.unclaimed_capacity().is_some() {
+        if self.stream_update(&stream.recv_flow).is_some() {
             // Queue the stream for sending the WINDOW_UPDATE frame.
             self.pending_window_updates.push(stream);
 
@@ -553,6 +590,7 @@ impl Recv {
             .available()
             .add(self.in_flight_data)?
             .checked_size();
+        self.target_connection_window = target;
         if target > current {
             self.flow.assign_capacity(target - current)?;
         } else {
@@ -562,7 +600,7 @@ impl Recv {
         // If changing the target capacity means we gained a bunch of capacity,
         // enough that we went over the update threshold, then schedule sending
         // a connection WINDOW_UPDATE.
-        if self.flow.unclaimed_capacity().is_some() {
+        if self.connection_update().is_some() {
             if let Some(task) = task.take() {
                 task.wake();
             }
@@ -808,6 +846,12 @@ impl Recv {
 
         // Update connection level flow control
         self.flow.send_data(sz).map_err(Error::library_go_away)?;
+
+        // Concord: see `client::Builder::refund_connection_on_arrival`. The connection task, which
+        // reads the frame, looks for window updates to send before it sleeps.
+        if self.refund_connection_on_arrival {
+            return self.flow.assign_capacity(sz).map_err(Error::library_go_away);
+        }
 
         // Track the data as in-flight
         self.in_flight_data += sz;
@@ -1098,7 +1142,7 @@ impl Recv {
     // Concord: O(1) check so split-I/O connections avoid locking the writer when no
     // WINDOW_UPDATE frames are pending.
     pub fn has_pending_window_updates(&self) -> bool {
-        self.flow.unclaimed_capacity().is_some() || !self.pending_window_updates.is_empty()
+        self.connection_update().is_some() || !self.pending_window_updates.is_empty()
     }
 
     pub fn buffer_pending<D, B>(
@@ -1131,7 +1175,7 @@ impl Recv {
         D: CodecWrite<Prioritized<B>> + ?Sized,
         B: Buf,
     {
-        if let Some(incr) = self.flow.unclaimed_capacity() {
+        if let Some(incr) = self.connection_update() {
             let frame = frame::WindowUpdate::new(StreamId::zero(), incr);
 
             // Ensure the codec has capacity
@@ -1190,7 +1234,7 @@ impl Recv {
                 }
 
                 // TODO: de-dup
-                if let Some(incr) = stream.recv_flow.unclaimed_capacity() {
+                if let Some(incr) = self.stream_update(&stream.recv_flow) {
                     // Create the WINDOW_UPDATE frame
                     let frame = frame::WindowUpdate::new(stream.id, incr);
 
@@ -1295,6 +1339,8 @@ mod tests {
             remote_max_initiated: None,
             local_max_error_reset_streams: None,
             data_frame_budget: DataFrameBudget::Configured(DEFAULT_DATA_FRAME_BUDGET),
+            hold_half_windows: false,
+            refund_connection_on_arrival: false,
         };
         let mut recv = Recv::new(peer::Dyn::Server, &config);
         let mut store = Store::new();

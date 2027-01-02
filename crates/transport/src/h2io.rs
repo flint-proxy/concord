@@ -71,16 +71,7 @@ pub(crate) fn windows_within(
 }
 
 pub fn client_builder_within(limit: Option<H2WindowLimit>) -> h2::client::Builder {
-    client_builder_with(0, limit)
-}
-
-/// As [`client_builder_within`], for a chosen stream window; 0 is the default one.
-pub(crate) fn client_builder_with(
-    stream: u32,
-    limit: Option<H2WindowLimit>,
-) -> h2::client::Builder {
-    let stream = if stream == 0 { STREAM_WINDOW } else { stream };
-    let (stream, connection) = windows_within(stream, CONN_WINDOW, limit);
+    let (stream, connection) = windows_within(STREAM_WINDOW, CONN_WINDOW, limit);
     let mut builder = h2::client::Builder::new();
     builder
         .initial_window_size(stream)
@@ -89,6 +80,36 @@ pub(crate) fn client_builder_with(
         .max_header_list_size(MAX_HEADER_LIST_SIZE)
         .initial_max_send_streams(INITIAL_MAX_SEND_STREAMS)
         .enable_push(false);
+    builder
+}
+
+const CHROMIUM_STREAM_WINDOW: u32 = 6 << 20;
+const CHROMIUM_CONN_WINDOW: u32 = 15 << 20;
+const CHROMIUM_HEADER_TABLE: u32 = 64 << 10;
+const CHROMIUM_MAX_HEADER_LIST: u32 = 256 << 10;
+
+pub(crate) fn chromium_builder(stream: u32, limit: Option<H2WindowLimit>) -> h2::client::Builder {
+    let stream = if stream == 0 {
+        CHROMIUM_STREAM_WINDOW
+    } else {
+        stream
+    };
+    let (stream, connection) = windows_within(stream, CHROMIUM_CONN_WINDOW, limit);
+    let mut builder = h2::client::Builder::new();
+    builder
+        .index_pseudo_headers(false)
+        .header_table_size(CHROMIUM_HEADER_TABLE)
+        .enable_push(false)
+        .initial_window_size(stream)
+        .max_header_list_size(CHROMIUM_MAX_HEADER_LIST)
+        .initial_connection_window_size(connection)
+        .hold_half_windows(true)
+        .refund_connection_on_arrival(limit.is_none())
+        .initial_max_send_streams(INITIAL_MAX_SEND_STREAMS);
+    if limit.is_none() {
+        // h2's default follows the connection window, which here bounds no buffered data.
+        builder.data_frame_budget(CONN_WINDOW as usize / 2);
+    }
     builder
 }
 

@@ -127,6 +127,15 @@ impl HeaderMap {
         self.entries.iter().map(|(k, v)| (k.as_str(), v.as_str()))
     }
 
+    /// Sorts by place in `order`, whose empty name stands for every header not in it.
+    pub fn order(&mut self, order: &[&str]) {
+        let place = |key: &str| {
+            let of = |name: &str| order.iter().position(|o| o.eq_ignore_ascii_case(name));
+            of(key).or_else(|| of(""))
+        };
+        self.entries.sort_by_key(|(key, _)| place(key));
+    }
+
     pub fn write_sorted(&self, out: &mut Vec<u8>, skip: &[&str]) {
         let mut order: Vec<usize> = (0..self.entries.len()).collect();
         order.sort_by(|a, b| {
